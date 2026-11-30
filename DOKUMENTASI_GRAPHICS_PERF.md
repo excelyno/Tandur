@@ -22,9 +22,11 @@ python Tools/generate_assets.py
 | `pest_aphid`, `pest_snail`, `pest_crow`, `pest_mold` | Tanda hama di ladang + sel minigame "Tangkap Hama" |
 | `lesson_leaf`, `lesson_bud` | Sel "jangan diklik" di minigame grid |
 | `star_full`, `star_empty` | Hasil minigame + halaman Buku Tani |
-| `Assets/SFX/*.wav` (18 file) | Efek suara (lihat daftar di bawah) |
+| `Assets/SFX/*.wav` (54 file = 18 suara x 3 varian) | Efek suara (lihat daftar di bawah) |
 
 ## 2. Efek suara
+
+Detail modul sintesis & varian: **`DOKUMENTASI_AUDIO.md`**.
 
 Sistem: `Rendering/SoundPlayer.cs`. File WAV dimuat sekali saat game mulai,
 diputar dengan `System.Media.SoundPlayer.Play()` (thread sendiri, tidak pernah

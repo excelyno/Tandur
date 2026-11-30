@@ -1,17 +1,28 @@
 using System.Media;
+using System.Text.RegularExpressions;
 
 namespace FarmGame.Rendering;
 
 /// <summary>
-/// Pemutar efek suara (MVP 6): file WAV kecil di Assets/SFX (dibuat Tools/generate_assets.py).
-/// Diputar dengan SoundPlayer di thread lain supaya game tidak pernah menunggu suara.
-/// Semua file dimuat sekali saat game mulai; nama yang tidak ada = diabaikan (tidak crash).
+/// Pemutar efek suara (MVP 6): file WAV kecil di Assets/SFX
+/// (dibuat Tools/procedural_audio.py, lihat DOKUMENTASI_AUDIO.md).
+///
+/// Setiap suara punya beberapa varian berakhiran angka: "hoe", "hoe_2", "hoe_3".
+/// Semua varian itu dikelompokkan, lalu satu dipilih acak setiap kali diputar
+/// supaya pengulangan tidak terdengar seperti robot.
+/// File dimuat sekali saat game mulai; nama yang tidak ada = diabaikan (tidak crash).
 /// </summary>
 public class SoundPlayer
 {
+    /// <summary>Akhiran varian: "hoe_2" -> "hoe".</summary>
+    private static readonly Regex VariantSuffix = new(@"_(\d+)$", RegexOptions.Compiled);
+
     private readonly Dictionary<string, System.Media.SoundPlayer> _sounds = new();
+    private readonly Dictionary<string, List<string>> _variants = new();
+    private readonly Dictionary<string, string> _lastVariant = new();
     private readonly Random _rng = new();
-    private float _lastPlayed;   // cegah 2 suara sama berturut-turut dalam 0,03 detik (klik dobel)
+    private long _lastPlayed;          // cegah 2 suara sama berturut-turut dalam 0,03 detik (klik dobel)
+    private string _lastRequested = "";
 
     public SoundPlayer()
     {
@@ -20,31 +31,72 @@ public class SoundPlayer
             return;
 
         foreach (string file in Directory.GetFiles(folder, "*.wav"))
-            _sounds[Path.GetFileNameWithoutExtension(file)] = new System.Media.SoundPlayer(file);
+        {
+            string key = Path.GetFileNameWithoutExtension(file) ?? file;
+            _sounds[key] = new System.Media.SoundPlayer(file);
+
+            // "hoe" dan "hoe_2"/"hoe_3" masuk ke grup yang sama.
+            string baseName = VariantSuffix.Replace(key, "");
+            if (baseName.Length == 0)
+                baseName = key;
+
+            if (!_variants.TryGetValue(baseName, out List<string>? list))
+            {
+                list = new List<string>();
+                _variants[baseName] = list;
+            }
+            list.Add(key);
+        }
+
+        foreach (List<string> list in _variants.Values)
+            list.Sort(StringComparer.Ordinal);
     }
 
     public bool HasAny => _sounds.Count > 0;
 
     /// <summary>Putar suara by name ("hoe", "coin", ...). Aman dipanggil dari mana saja.</summary>
-    public void Play(string name, float pitch = 1f)
+    public void Play(string name)
     {
         if (_sounds.Count == 0)
             return;
 
-        // jitter: nama + variasi pitch (dibulatkan) supaya suara tidak monoton
-        int variant = pitch < 0.98f ? 0 : pitch > 1.02f ? 2 : 1;
-        string key = name;
-        if (variant != 1 && _sounds.ContainsKey(name + "_p" + variant))
-            key = name + "_p" + variant;
-
-        if (Environment.TickCount64 - _lastPlayed < 30 && key == _lastName)
+        long now = Environment.TickCount64;
+        if (now - _lastPlayed < 30 && name == _lastRequested)
             return;
-        _lastName = key;
-        _lastPlayed = Environment.TickCount64;
+        _lastRequested = name;
+        _lastPlayed = now;
 
-        if (!_sounds.TryGetValue(key, out System.Media.SoundPlayer? player))
+        if (!_variants.TryGetValue(name, out List<string>? options) || options.Count == 0)
+        {
+            if (_sounds.TryGetValue(name, out System.Media.SoundPlayer? single))
+                PlayPlayer(single);
             return;
+        }
 
+        string key = PickVariant(name, options);
+        if (_sounds.TryGetValue(key, out System.Media.SoundPlayer? player))
+            PlayPlayer(player);
+    }
+
+    /// <summary>Nama lama dipertahankan supaya pemanggil PlaySound() tidak berubah.</summary>
+    public void PlayVaried(string name) => Play(name);
+
+    /// <summary>Pilih varian acak, tapi jangan yang barusan diputar.</summary>
+    private string PickVariant(string name, List<string> options)
+    {
+        string? last = _lastVariant.TryGetValue(name, out string? previous) ? previous : null;
+
+        int index = _rng.Next(options.Count);
+        if (options.Count > 1 && options[index] == last)
+            index = (index + 1 + _rng.Next(options.Count - 1)) % options.Count;
+
+        string key = options[index];
+        _lastVariant[name] = key;
+        return key;
+    }
+
+    private static void PlayPlayer(System.Media.SoundPlayer player)
+    {
         try
         {
             player.Play();   // async internal SoundPlayer: tidak memblok game loop
@@ -54,9 +106,4 @@ public class SoundPlayer
             // suara gagal diputar (perangkat sibuk): abaikan, game tetap jalan
         }
     }
-
-    private string _lastName = "";
-
-    /// <summary>Play dengan pitch acak sedikit berbeda (untuk aksi berulang seperti cangkul).</summary>
-    public void PlayVaried(string name) => Play(name, 0.9f + (float)_rng.NextDouble() * 0.2f);
 }

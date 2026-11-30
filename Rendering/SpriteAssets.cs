@@ -177,9 +177,29 @@ public class SpriteAssets : IAssetProvider
 
     // ------------------------------------------------------------------ MVP 6: tile beranimasi di atas cache
 
+    // Cache posisi tile air/jembatan per map (tidak berubah saat bermain)
+    private readonly Dictionary<TileMap, List<(int x, int y, TileType type)>> _animatedTileCache = new();
+
+    private List<(int x, int y, TileType type)> GetAnimatedTiles(TileMap map)
+    {
+        if (_animatedTileCache.TryGetValue(map, out var cached))
+            return cached;
+        var list = new List<(int x, int y, TileType type)>();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                TileType t = map.GetTile(x, y)!.Type;
+                if (t == TileType.Water || t == TileType.Bridge)
+                    list.Add((x, y, t));
+            }
+        _animatedTileCache[map] = list;
+        return list;
+    }
+
     /// <summary>
     /// MVP 6: digambar LANGSUNG tiap frame hanya untuk tile yang benar-benar bergerak (air dan jembatan),
     /// supaya cache potongan peta tetap valid dan air tetap beriak. Tile lain (rumput, tanah, jalan) statis.
+    /// Posisi tile air/jembatan di-cache per map (tidak berubah), sehingga hanya tile yang terlihat yang digambar.
     /// </summary>
     public void DrawAnimatedTiles(Graphics g, TileMap map, RectangleF view)
     {
@@ -189,24 +209,19 @@ public class SpriteAssets : IAssetProvider
         int x1 = Math.Min(map.Width - 1, TileMap.WorldToTile(view.Right));
         int y1 = Math.Min(map.Height - 1, TileMap.WorldToTile(view.Bottom));
 
-        for (int y = y0; y <= y1; y++)
+        foreach (var (x, y, type) in GetAnimatedTiles(map))
         {
-            for (int x = x0; x <= x1; x++)
+            if (x < x0 || x > x1 || y < y0 || y > y1)
+                continue;
+            var dest = new RectangleF(x * size, y * size, size, size);
+            if (type == TileType.Water)
             {
-                TileType type = map.GetTile(x, y)!.Type;
-                if (type != TileType.Water && type != TileType.Bridge)
-                    continue;
-
-                var dest = new RectangleF(x * size, y * size, size, size);
-                if (type == TileType.Water)
-                {
-                    if (!TryDraw(g, "water_" + WaterFrame(), dest))
-                        DrawVariant(g, "water", x, y, dest);
-                }
-                else
-                {
-                    DrawBridge(g, map, x, y, dest);
-                }
+                if (!TryDraw(g, "water_" + WaterFrame(), dest))
+                    DrawVariant(g, "water", x, y, dest);
+            }
+            else
+            {
+                DrawBridge(g, map, x, y, dest);
             }
         }
     }

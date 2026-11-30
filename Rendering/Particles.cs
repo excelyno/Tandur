@@ -170,8 +170,7 @@ public class ParticleSystem : ILightSource
             {
                 float alpha = Math.Clamp(p.Life / p.MaxLife, 0f, 1f) * 170f;
                 int a = (int)alpha / 16 * 16;
-                using Pen ring = new(Color.FromArgb(a, p.Color), 0.7f);
-                g.DrawEllipse(ring, p.Position.X - p.Size, p.Position.Y - p.Size / 2, p.Size * 2, p.Size);
+                g.DrawEllipse(RipplePen(Color.FromArgb(a, p.Color)), p.Position.X - p.Size, p.Position.Y - p.Size / 2, p.Size * 2, p.Size);
                 continue;
             }
             // alpha dibulatkan ke 16 tingkat: hanya ~16 kuas per warna partikel, bukan 1 per partikel per frame
@@ -192,6 +191,19 @@ public class ParticleSystem : ILightSource
             ParticleBrushes[argb] = brush;
         }
         return brush;
+    }
+
+    private static readonly Dictionary<int, Pen> RipplePens = new();
+
+    private static Pen RipplePen(Color color)
+    {
+        int argb = color.ToArgb();
+        if (!RipplePens.TryGetValue(argb, out Pen? pen))
+        {
+            pen = new Pen(color, 0.7f);
+            RipplePens[argb] = pen;
+        }
+        return pen;
     }
 
     /// <summary>Kunang-kunang memancarkan cahaya kecil.</summary>

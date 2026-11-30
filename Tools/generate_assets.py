@@ -14,6 +14,11 @@ from PIL import Image, ImageEnhance, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(HERE, "..", "Assets")
 
+# Modul sintesis audio ada di folder yang sama (lihat DOKUMENTASI_AUDIO.md).
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from procedural_audio import make_sfx  # noqa: E402
+
 
 # --------------------------------------------------------------------------- utilitas
 
@@ -3260,91 +3265,11 @@ def make_stars():
 
 
 # --------------------------------------------------------------------------- SFX (WAV)
-
-def write_wav(path, samples, rate=22050):
-    """Tulis sampel float -1..1 sebagai WAV mono 16-bit."""
-    import struct
-    import wave
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        frames = bytearray()
-        for s in samples:
-            s = max(-1.0, min(1.0, s))
-            frames += struct.pack("<h", int(s * 32000))
-        w.writeframes(bytes(frames))
-
-
-def synth(duration, fn, rate=22050, fade=0.02):
-    """Sampel dari fungsi waktu->nilai, dengan fade in/out pendek supaya tidak 'klik'."""
-    n = int(duration * rate)
-    out = []
-    for i in range(n):
-        t = i / rate
-        v = fn(t)
-        # fade pendek di awal dan akhir
-        if t < fade:
-            v *= t / fade
-        if t > duration - fade:
-            v *= max(0.0, (duration - t) / fade)
-        out.append(v)
-    return out
-
-
-def env_exp(t, k=6.0):
-    """Volume turun cepat (untuk pukulan/pop)."""
-    return math.exp(-k * t)
-
-
-def tone(freq, dur, k=6.0, rate=22050):
-    return synth(dur, lambda t: math.sin(2 * math.pi * freq * t) * env_exp(t, k), rate)
-
-
-def noise(dur, k=8.0, rate=22050):
-    rng = random.Random(7)
-    return synth(dur, lambda t: (rng.random() * 2 - 1) * env_exp(t, k), rate)
-
-
-def make_sfx(out_dir):
-    """Efek suara 8-bit sederhana. Volume rendah supaya tidak mengagetkan anak-anak."""
-    os.makedirs(out_dir, exist_ok=True)
-
-    def mix(*parts):
-        n = max(len(p) for p in parts)
-        out = []
-        for i in range(n):
-            v = sum(p[i] for p in parts if i < len(p))
-            out.append(max(-1.0, min(1.0, v * 0.9)))
-        return out
-
-    # dunia
-    write_wav(os.path.join(out_dir, "hoe.wav"), mix(noise(0.16, 9), tone(180, 0.16, 7)), 22050)
-    write_wav(os.path.join(out_dir, "water.wav"), mix(noise(0.22, 5), tone(500, 0.22, 3, 22050)), 22050)
-    write_wav(os.path.join(out_dir, "plant.wav"), mix(tone(660, 0.10, 8), tone(990, 0.14, 6)), 22050)
-    write_wav(os.path.join(out_dir, "harvest.wav"), mix(tone(784, 0.12, 6), tone(1046, 0.18, 5)), 22050)
-    write_wav(os.path.join(out_dir, "coin.wav"), mix(tone(1318, 0.09, 6), tone(1760, 0.14, 5)), 22050)
-    write_wav(os.path.join(out_dir, "wood.wav"), mix(noise(0.14, 10), tone(140, 0.14, 8)), 22050)
-    write_wav(os.path.join(out_dir, "stone.wav"), mix(noise(0.12, 12), tone(110, 0.12, 9)), 22050)
-    write_wav(os.path.join(out_dir, "door.wav"), mix(tone(220, 0.16, 5), tone(165, 0.2, 4)), 22050)
-    write_wav(os.path.join(out_dir, "eat.wav"), mix(noise(0.1, 10), tone(330, 0.12, 7)), 22050)
-
-    # UI
-    write_wav(os.path.join(out_dir, "ui_open.wav"), mix(tone(523, 0.08, 7), tone(784, 0.10, 6)), 22050)
-    write_wav(os.path.join(out_dir, "ui_close.wav"), mix(tone(392, 0.08, 7), tone(262, 0.12, 6)), 22050)
-    write_wav(os.path.join(out_dir, "select.wav"), tone(880, 0.05, 10), 22050)
-
-    # minigame
-    write_wav(os.path.join(out_dir, "pop.wav"), mix(tone(1046, 0.08, 9), noise(0.05, 14)), 22050)
-    write_wav(os.path.join(out_dir, "good.wav"), mix(tone(784, 0.07, 8), tone(1175, 0.12, 6)), 22050)
-    write_wav(os.path.join(out_dir, "wrong.wav"), mix(tone(233, 0.16, 5), tone(196, 0.2, 4)), 22050)
-    write_wav(os.path.join(out_dir, "win.wav"),
-              mix(tone(523, 0.10, 4), tone(659, 0.10, 4), tone(784, 0.10, 4), tone(1046, 0.22, 3)), 22050)
-    write_wav(os.path.join(out_dir, "star.wav"), mix(tone(1568, 0.10, 7), tone(2093, 0.14, 5)), 22050)
-    write_wav(os.path.join(out_dir, "combo.wav"), mix(tone(988, 0.06, 8), tone(1318, 0.09, 6)), 22050)
-
-    print("SFX:", out_dir)
-
+# Sintesis efek suara dipindah ke modul sendiri supaya rapi dan bisa dipakai ulang:
+#   Tools/procedural_audio.py  -> harmonik + ADSR + reverb + 3 varian per suara
+# Jalankan sendiri:  python Tools/procedural_audio.py
+# Dokumentasi:       DOKUMENTASI_AUDIO.md
+# Fungsi make_sfx() diimpor di bagian atas file ini.
 
 # --------------------------------------------------------------------------- MAIN
 def main():
