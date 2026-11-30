@@ -445,19 +445,24 @@ public class Game : IGameServices
         }
     }
 
+    // Buffer cahaya yang dipakai ulang tiap frame (hindari alokasi enumerator)
+    private readonly List<Light> _lightBuffer = new(32);
+
     /// <summary>Semua cahaya di lokasi ini + cahaya kecil di sekitar pemain (supaya malam tidak gelap total).</summary>
-    private IEnumerable<Light> CollectLights()
+    private List<Light> CollectLights()
     {
+        _lightBuffer.Clear();
         foreach (GameObject obj in CurrentLocation.Objects)
         {
             if (obj is ILightSource source)
                 foreach (Light light in source.GetLights())
-                    yield return light;
+                    _lightBuffer.Add(light);
         }
         foreach (Light light in Particles.GetLights())
-            yield return light;
+            _lightBuffer.Add(light);
 
-        yield return new Light(Player.Center, 44, Color.FromArgb(255, 230, 190), 0.35f);
+        _lightBuffer.Add(new Light(Player.Center, 44, Color.FromArgb(255, 230, 190), 0.35f));
+        return _lightBuffer;
     }
 
     /// <summary>Memindahkan pemain ke tile tertentu di sebuah lokasi.</summary>

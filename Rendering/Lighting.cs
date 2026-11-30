@@ -25,6 +25,10 @@ public class Lighting
     private readonly int[] _pixels;
     private readonly float[] _amount, _red, _green, _blue;   // jumlah cahaya + warna per piksel
     private readonly ImageAttributes _smoothEdges = new();
+    // Cache: hanya rebuild light map kalau waktu berubah atau kamera bergerak > 1px atau cahaya berubah
+    private int _lastBuildTime = -1;
+    private Vector2 _lastOrigin;
+    private List<Light>? _lastLights;
 
     // (jam dalam menit, warna udara). Di antara dua titik, warnanya dicampur pelan-pelan.
     private static readonly (int Minutes, Color Tint)[] OutdoorKeys =
@@ -73,8 +77,29 @@ public class Lighting
         }
 
         Vector2 origin = camera.DrawPosition;
-        List<Light> lightList = lights.ToList();
-        BuildLightMap(ambient, origin, lightList);
+        List<Light> lightList = lights is List<Light> list ? list : lights.ToList();
+
+        // Hanya rebuild light map kalau waktu berubah >= 1 menit (game time) atau cahaya berubah.
+        // Firefly bergerak pelan; light map 320x192 cukup update ~1x/detik.
+        bool rebuild = _lastBuildTime != timeOfDay || _lastLights == null || _lastLights.Count != lightList.Count
+                      || MathF.Abs(_lastOrigin.X - origin.X) > 2f || MathF.Abs(_lastOrigin.Y - origin.Y) > 2f;
+        if (!rebuild)
+        {
+            // Cek apakah posisi cahaya berubah signifikan
+            for (int i = 0; i < lightList.Count; i++)
+            {
+                if (MathF.Abs(_lastLights![i].Position.X - lightList[i].Position.X) > 2f ||
+                    MathF.Abs(_lastLights[i].Position.Y - lightList[i].Position.Y) > 2f)
+                { rebuild = true; break; }
+            }
+        }
+        if (rebuild)
+        {
+            _lastBuildTime = timeOfDay;
+            _lastOrigin = origin;
+            _lastLights = lightList;
+            BuildLightMap(ambient, origin, lightList);
+        }
 
         InterpolationMode oldMode = g.InterpolationMode;
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
@@ -153,6 +178,7 @@ public class Lighting
         float cx = light.Position.X - origin.X;
         float cy = light.Position.Y - origin.Y;
         float radius = light.Radius;
+        float radiusSq = radius * radius;
 
         int x0 = Math.Max(0, (int)(cx - radius)), x1 = Math.Min(_width - 1, (int)(cx + radius));
         int y0 = Math.Max(0, (int)(cy - radius)), y1 = Math.Min(_height - 1, (int)(cy + radius));
@@ -161,13 +187,16 @@ public class Lighting
 
         for (int y = y0; y <= y1; y++)
         {
+            float dy = y + 0.5f - cy;
+            float dySq = dy * dy;
             for (int x = x0; x <= x1; x++)
             {
-                float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-                float distance = MathF.Sqrt(dx * dx + dy * dy);
-                if (distance >= radius)
+                float dx = x + 0.5f - cx;
+                float distSq = dx * dx + dySq;
+                if (distSq >= radiusSq)
                     continue;
 
+                float distance = MathF.Sqrt(distSq);
                 float falloff = 1f - distance / radius;
                 float strength = falloff * falloff * light.Intensity;   // lembut di pinggir
                 int i = y * _width + x;
