@@ -20,4 +20,10 @@ public interface IAssetProvider
     /// Renderer mengaturnya sebelum menggambar atap / pohon yang menutupi pemain, lalu mengembalikannya ke 1.
     /// </summary>
     float Opacity { get; set; }
+
+    /// <summary>
+    /// Ganti warna sprite berikutnya (cabai hijau = cabai merah dengan kanal merah/hijau ditukar).
+    /// null = warna asli. Penggambar tanpa dukungan warna boleh mengabaikannya.
+    /// </summary>
+    System.Drawing.Imaging.ColorMatrix? Recolor { get => null; set { } }
 }

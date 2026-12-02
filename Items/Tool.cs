@@ -79,39 +79,43 @@ public abstract class Tool : Item, IUsable
         // 3. Jalankan efek khas alat
         ActionResult result = ApplyEffect(context);
 
+        // Tertunda (pancing: kail belum dilempar) = belum ada yang terjadi, jadi belum bayar apa-apa.
+        // Yang menunda (FishingState) nanti membayar sendiri: energi saat kail masuk air, WearOut() saat ikan didapat.
+        if (!result.Success || result.Deferred)
+            return result;
+
         // 4. Energi hanya berkurang kalau berhasil
-        if (result.Success && cost > 0)
+        if (cost > 0)
             context.User.Stamina.Spend(cost);
 
         // 5. MVP 8: daya tahan berkurang 1 kalau aksi benar-benar terjadi.
-        //    Habis = alat HANCUR dan langsung hilang dari tas (harus beli lagi di toko).
-        if (result.Success && !result.Deferred && ShouldSpendDurability(context))
-        {
-            SpendDurability();
-            if (IsBroken)
-                context.Services.BreakTool(this);
-            else if (Durability <= Math.Max(1, MaxDurability / 5))
-                context.Services.Notify($"{Name} hampir hancur ({Durability} pemakaian lagi).", false);
-        }
+        if (ShouldSpendDurability(context))
+            WearOut(context.Services);
 
         // 6. MVP 4: efek partikel + suara di tile sasaran
-        if (result.Success)
-        {
-            EffectKind effect = GetUseEffect(context);
-            context.Services.SpawnEffect(effect, TileCenter(context.TargetTile));
-            PlaySoundFor(context, effect);
-        }
+        EffectKind effect = GetUseEffect(context);
+        context.Services.SpawnEffect(effect, TileCenter(context.TargetTile));
+        PlaySoundFor(context, effect);
 
         return result;
+    }
+
+    /// <summary>
+    /// Daya tahan berkurang 1. Habis = alat HANCUR dan langsung hilang dari tas (harus beli lagi di toko).
+    /// Public supaya pancing bisa membayarnya saat ikan benar-benar tertangkap.
+    /// </summary>
+    public void WearOut(IGameServices services)
+    {
+        SpendDurability();
+        if (IsBroken)
+            services.BreakTool(this);
+        else if (Durability <= Math.Max(1, MaxDurability / 5))
+            services.Notify($"{Name} hampir hancur ({Durability} pemakaian lagi).", false);
     }
 
     /// <summary>Suara khas alat. Diputar hanya kalau aksi benar-benar terjadi (bukan saat minigame tertunda).</summary>
     private void PlaySoundFor(ActionContext context, EffectKind effect)
     {
-        // Pancing punya layar sendiri; suaranya di FishingState
-        if (this is FishingRod)
-            return;
-
         switch (effect)
         {
             case EffectKind.Dirt: context.Services.PlaySound("hoe"); break;

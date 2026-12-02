@@ -45,6 +45,12 @@ public static class ItemSlotView
         }
     }
 
+    /// <summary>Barang yang sedang dipegang mouse, di tengah kursor (drag & drop).</summary>
+    public static void DrawGhost(Graphics g, IAssetProvider assets, ItemStack stack, Point mouse, int size = 48)
+    {
+        Draw(g, assets, new Rectangle(mouse.X - size / 2, mouse.Y - size / 2, size, size), stack);
+    }
+
     private static void DrawCount(Graphics g, string text, Rectangle slot)
     {
         SizeF size = g.MeasureString(text, CountFont);

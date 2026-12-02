@@ -1,191 +1,121 @@
-# Dokumentasi Minigame Tanaman & Hama
+# Dokumentasi Minigame Tanaman & Hama (versi "terasa bertani")
 
 ## Tujuan
 
-Setiap tanaman punya cara panen berbeda. Pemain belajar lewat minigame pendek,
-bukan lewat teks panjang saja. Minigame tutorial muncul satu kali per tanaman.
-Minigame hama muncul setiap kali hama ditangani.
+Dulu minigame berupa bar dan kotak abstrak, dan hanya muncul sekali. Sekarang anak **melakukan gerakan
+yang sama dengan petani sungguhan**, langsung pada tanamannya:
 
-Lima tanaman utama:
+- parsnip **dicabut** (tanah digoyang dulu supaya gembur),
+- kembang kol **dipotong** di tangkainya,
+- tomat **diputar** sampai lepas, dan seterusnya.
 
-| Tanaman | Minigame | Pelajaran |
-|---|---|---|
-| Tomat | `Hold`: tahan lalu lepas di zona hijau | Petik pelan supaya buah tidak pecah |
-| Terong | `Grid`: pilih buah matang | Terong matang mengilap; yang kecil dibiarkan |
-| Kentang | `Drag`: gali mengelilingi umbi | Umbi berada di tanah; jangan dicangkul dari tengah |
-| Kale | `Grid order`: petik daun luar ke dalam | Pucuk disisakan agar tanaman tumbuh lagi |
-| Jagung | `Timing`: tekan saat jarum di zona hijau | Tongkol dipatahkan saat matang |
+Adegannya kebun dilihat dari samping. Tanahnya dipotong, jadi akar dan umbi terlihat. Hasil panen
+melompat ke keranjang.
 
-Cabai belum dimasukkan ke data tanaman karena aset sprite belum tersedia.
-Terong memakai pola buah yang sama: dipetik, lalu bisa berbuah ulang.
+- **Pertama kali** = pelajaran lengkap: cara main, "Tahukah kamu?", bintang.
+- **Berikutnya** = versi cepat **setiap panen** (1–3 detik, tanpa penjelasan). Spasi = lewati.
+
+## 13 minigame
+
+| Tanaman / hama | Gerakan (kelas) | Benar | Salah |
+|---|---|---|---|
+| Parsnip | `PullWidget` (ke atas) | goyang kiri-kanan sampai "gembur", lalu tarik | tarik paksa saat tanah keras = daun putus |
+| Jagung | `PullWidget` (ke bawah) | putar tongkol, lalu tarik ke bawah | ditarik tanpa diputar |
+| Kentang | `ScrubWidget` | gosok gundukan tanah pelan, umbi muncul satu-satu | gosok terlalu kencang = umbi lecet |
+| Kembang kol | `CutWidget` (1 sabetan) | sabet tangkai di garis putus-putus | kena bunganya |
+| Labu | `CutWidget` (2 sabetan) | sabet tangkai, sisakan sedikit | kena labunya |
+| Tomat | `TwistWidget` | pegang buah, putari pelan 1 putaran | memutar terlalu cepat = pecah |
+| Terong | `PickWidget` | petik yang ungu mengilap | petik yang pucat |
+| Cabai | `PickWidget` | petik yang merah | petik yang hijau |
+| Kale | `PickWidget` | petik daun tua di luar | petik daun muda di tengah |
+| Bekicot | `SnailWidget` | sibak daun, seret bekicot ke ember | dibiarkan lama = daun digigit |
+| Kutu daun | `ScrubWidget` | usap kutu dengan spons, pelan | usap terlalu kencang = daun sobek |
+| Burung | `ShooWidget` | klik burung sebelum sampai | burung sempat mematuk |
+| Jamur | `PickWidget` | potong daun berbintik putih | potong daun sehat |
+
+**Minigame hama memakai tanaman pemain apa adanya.** Kale yang baru setengah besar tampil setengah besar
+(`Crop.SpriteKey` dikirim ke minigame).
+
+Salah tidak pernah membuat kalah. Nyawa (hati) habis = minigame tetap selesai dengan 1 bintang.
 
 ## Kontrol
 
 | Aksi | Mouse | Keyboard |
 |---|---|---|
-| Mulai minigame | Klik kiri | `C` / `Enter` |
-| Lewati tutorial | - | `Spasi` |
-| Batalkan | - | `X` / `Esc` |
-| Timing | Klik saat jarum di hijau | `C` saat jarum di hijau |
-| Grid | Klik sel yang benar | Panah / WASD lalu `C` |
-| Hold | Tahan klik, lepas di hijau | Tahan `C`, lepas di hijau |
-| Drag | Tahan klik, putari jalur | Mouse diperlukan untuk minigame ini |
-| Lanjut hasil | Klik/C | `C` / `Enter` |
+| Gerakkan tangan | gerakkan mouse | panah / WASD |
+| Pegang / klik | tahan / klik kiri | tahan / tekan `C` |
+| Mulai (pelajaran) | klik | `C` / `Enter` |
+| Sudah paham / lewati versi cepat | – | `Spasi` |
+| Batal (tanaman tidak berubah) | – | `X` / `Esc` |
 
-## Alur panen
+## Alur
 
 ```text
-X di tanaman siap panen
-  -> HoeDirt validasi tanaman & tas
-  -> Game.RunHarvestLesson(CropData, apply)
-     -> belum pernah: buka CropLessonState
-        -> lulus / lewati
-        -> simpan bintang
-        -> jalankan apply()
-     -> sudah pernah: apply() langsung
-  -> hasil masuk Inventory
+X di tanaman matang / tanaman berhama
+  -> HoeDirt: Game.RunHarvestLesson(crop, apply) / RunPestLesson(crop, hama, apply)
+     -> belum pernah: CropLessonState (lengkap)  Intro -> Main -> Bintang
+     -> sudah pernah: CropLessonState (cepat)    Main -> "Panen!" 0,7 detik
+  -> bintang disimpan (yang terbaik tidak pernah turun), lalu apply()
 ```
 
-`apply()` hanya dijalankan setelah minigame selesai. Jika pemain membatalkan,
-tanaman tetap berada di tanah dan tidak ada hasil yang hilang.
+`apply()` baru dijalankan setelah selesai. Batal = tidak ada yang hilang.
 
-## Bintang & Buku Tani
+## Peta OOP (untuk dosen)
 
-Setiap minigame memberi 1–3 bintang:
+| Pilar | Di mana | Penjelasan |
+|---|---|---|
+| **Abstraksi** | `Farming/LessonWidget.cs` — `abstract class LessonWidget` | "Satu minigame bertani". Tidak tahu gerakannya apa; turunan wajib mengisi `Play()`, `DrawScene()`, `Done`, `Hint`. |
+| **Pewarisan** | `PullWidget`, `CutWidget`, `TwistWidget`, `PickWidget`, `ScrubWidget`, `SnailWidget`, `ShooWidget` : `LessonWidget` | Semua mewarisi bintang, nyawa, kedipan, pesan, buah-terbang-ke-keranjang, serpihan. |
+| **Enkapsulasi** | `Mistakes`, `Stars`, `IsFinished` (`private set`) | Hanya bisa berubah lewat `AddMistake()` / `AddSuccess()` / `Finish()`, jadi aturan bintang tidak bisa diakali. |
+| | `PullWidget.Looseness`, `ScrubWidget.Spot.Dirt` | Dibaca dari luar (tes, gambar), diubah hanya oleh aturan di dalam. |
+| **Polimorfisme** | `CropLessonState` memanggil `Widget.Update()` dan `Widget.Draw()` | State tidak tahu minigame apa yang jalan. `LessonWidget.Create()` memilih kelas dari `widget` di JSON. |
+| **Template method** | `LessonWidget.Update()` → `Play()`; `Draw()` → `DrawScene()` | Induk menjalankan urutan tetap (efek, kedipan, lalu aturan turunan). Sama polanya dengan `Tool.Use()` → `ApplyEffect()`. |
+| **Komposisi** | `LessonCanvas` | Widget "punya" kanvas untuk menggambar (`Plant`, `Sprite`, `Hand`), bukan mewarisi kode gambar. |
 
-- 3 bintang: tanpa kesalahan
-- 2 bintang: satu kesalahan
-- 1 bintang: beberapa kesalahan atau bantuan otomatis
-- 0 bintang: tutorial dilewati
+## Data (`Content/Data/lessons.json`)
 
-Tekan `J`, lalu `Tab` untuk membuka **Buku Tani**. Klik baris atau tekan angka
-untuk mengulang latihan. Latihan dari Buku Tani tidak mengubah kebun.
-
-Tingkat total:
-
-| Total bintang | Tingkat |
-|---:|---|
-| 0–5 | Tunas Baru |
-| 6–9 | Bibit Harapan |
-| 10–12 | Petani Muda |
-| 13+ | Ahli Tani |
-
-Mulai tingkat **Petani Muda**, panen mendapat bonus `+1` buah.
-Tidak ada hukuman untuk bintang rendah.
-
-## Hama
-
-Hama muncul acak setiap pagi pada tanaman yang sudah tumbuh. Peluang dasar:
-`GameConfig.PestChancePercent = 12` persen per petak per hari.
-
-| Hama | Tanaman umum |
+| Kolom | Arti |
 |---|---|
-| Kutu daun | Tomat, terong |
-| Bekicot | Kentang, kale, labu |
-| Burung | Jagung |
-| Jamur | Kembang kol |
+| `id` | kunci bintang di simpanan |
+| `cropId` | tanaman; `""` = pelajaran hama |
+| `pest` | `aphid` / `snail` / `crow` / `mold` (hanya hama) |
+| `widget` | `Pull` / `Cut` / `Twist` / `Pick` / `Scrub` / `Snail` / `Shoo` |
+| `count` | berapa kali harus berhasil (sabetan, buah, burung) |
+| `pullDown` | `Pull` ke bawah (jagung) |
+| `wrongAllowed` | jumlah hati |
 
-Hama terlihat sebagai titik/serangga di atas tanaman. Tekan `X` untuk membuka
-minigame **Tangkap Hama**. Klik semua hama, jangan klik daun tanaman.
+Dicek saat game dibuka: id ganda, `widget` salah ketik, tanaman/hama tidak ada, atau dua pelajaran
+untuk satu tanaman/hama = pesan error data yang jelas.
 
-Jika hama dibiarkan selama 2 hari:
+Tingkat Buku Tani (13 pelajaran × 3 = 39 bintang): Bibit 11, Muda 19 (panen +1 buah), Ahli 24.
+Buku Tani (J, Tab) sekarang dua kolom. Klik baris = latihan tanpa mengubah kebun.
 
-- panen berikutnya berkurang `1` buah;
-- tanaman tidak mati;
-- hama tetap bisa ditangani setelah penalti aktif.
+## HUD baru
 
-State hama disimpan di `ObjectSave`:
+| Bagian | Isi |
+|---|---|
+| Jam (kanan atas) | jendela langit bundar: warna langit ikut jam (fajar/siang/senja/malam), matahari/bulan berjalan di atas bukit; hari, titik warna musim, jam besar; papan uang kecil di bawahnya |
+| Mancing | tabung tenaga berbingkai kayu, gelembung "!", panel tarik-ulur kayu dengan air bawah laut (sinar, pasir, rumput laut, gelembung), bar tegangan berlabel, tombol [C]; kartu tangkapan dengan pita judul, medali air, dan kotak "Tahukah kamu?" |
+| Energi (kanan bawah) | tabung dengan lencana petir, garis tiap 25%, berdenyut merah saat < 20% |
+| Toolbar | slot membulat, slot terpilih naik & memantul, nomor tombol di lencana kecil, nama alat melayang di atas slotnya |
+| Ringkasan hari | kartu kertas: daftar kiriman, pendapatan dengan koin, bar energi, "Selamat pagi!" |
 
-- `hazard`
-- `hazardDays`
-- `penalty`
+Semua teks HUD bergaris tepi gelap supaya terbaca di atas rumput, air, maupun malam.
 
-## Tanaman berbuah ulang
+## Tes
 
-`CropData.RegrowDays` mengatur tanaman yang tetap hidup setelah panen:
+`Tests/LessonWidgetTests.cs` (10 tes) memeriksa logika tanpa gambar:
 
-- Tomat: 3 hari
-- Kale: 4 hari
-- Jagung: 4 hari
-- Terong: 3 hari
-- Kentang, parsnip, kembang kol, labu: sekali panen
+- cabut paksa = daun putus; goyang dulu lalu tarik = tercabut, 3 bintang;
+- sabet di garis = terpotong; sabet di bunga = salah;
+- putar pelan = tomat lepas; putar cepat = pecah;
+- petik yang salah = salah; petik semua yang benar = selesai, 2 bintang;
+- gosok pelan = bersih; gosok kencang = salah;
+- burung dibiarkan = salah; burung diklik = terusir;
+- bekicot diseret ke ember = tertangkap;
+- `lessons.json` punya minigame untuk setiap tanaman dan setiap hama.
 
-Tanaman berbuah ulang memakai `Crop.AfterHarvest()`. Tanaman sekali panen
-
-## Struktur kode
-
-```mermaid
-classDiagram
-    class CropLesson {
-        +Id string
-        +CropId string
-        +Widget string
-        +Title string
-        +Fact string
-        +Tip string
-    }
-
-    class LessonDatabase {
-        +ForCrop(cropId) CropLesson
-        +Pest CropLesson
-    }
-
-    class LessonBook {
-        +StarsFor(id) int
-        +Record(id, stars) void
-        +Grade int
-    }
-
-    class LessonWidget {
-        <<abstract>>
-        +IsFinished bool
-        +Stars int
-        +Update(dt, input, pointer) void
-    }
-
-    class TimingLessonWidget
-    class GridLessonWidget
-    class HoldLessonWidget
-    class DragLessonWidget
-    class CropLessonState
-    class CropLessonView
-
-    LessonWidget <|-- TimingLessonWidget
-    LessonWidget <|-- GridLessonWidget
-    LessonWidget <|-- HoldLessonWidget
-    LessonWidget <|-- DragLessonWidget
-    LessonDatabase o-- CropLesson
-    CropLessonState --> LessonWidget
-    CropLessonState --> LessonBook
-    CropLessonView ..> LessonWidget
 ```
-
-File utama:
-
-| File | Tanggung jawab |
-|---|---|
-| `Content/Data/lessons.json` | Judul, fakta, tip, dan parameter minigame |
-| `Content/Data/crops.json` | `regrowDays` dan tipe hama per tanaman |
-| `Farming/CropLesson.cs` | Data satu pelajaran |
-| `Farming/LessonDatabase.cs` | Membaca dan memvalidasi JSON |
-| `Farming/LessonBook.cs` | Bintang, tingkat, dan progres |
-| `Farming/*LessonWidget.cs` | Logika minigame tanpa gambar |
-| `Core/States/CropLessonState.cs` | Pause waktu, intro, bermain, hasil, batal |
-| `UI/CropLessonView.cs` | Tampilan minigame |
-| `World/Objects/HoeDirt.cs` | Pemicu panen, regrow, hama, penalti, save |
-| `Saving/SaveData.cs` | Menyimpan bintang minigame |
-
-## Cek manual
-
-- [ ] Tomat membuka widget `Hold`, lulus membuat tomat masuk tas dan tanaman tetap hidup.
-- [ ] Terong membuka widget `Grid`, panen kedua langsung tanpa tutorial.
-- [ ] Kentang membuka widget `Drag`, tanaman hilang setelah panen.
-- [ ] Kale meminta urutan daun luar ke dalam dan tetap hidup setelah panen.
-- [ ] Jagung membuka widget `Timing`.
-- [ ] `X` membatalkan minigame tanpa menghilangkan tanaman.
-- [ ] `Spasi` melewati tutorial dan mencatat 0 bintang.
-- [ ] Buku Tani menampilkan bintang dan bisa membuka latihan ulang.
-- [ ] Hama muncul di tanaman; `X` membuka `pest_catch`.
-- [ ] Hama yang dibiarkan 2 hari membuat panen berkurang 1 buah.
-- [ ] Simpan/muat mempertahankan bintang dan status hama.
-- [ ] Save lama tetap bisa dimuat karena field baru punya nilai default.
+cd Tests
+dotnet test
+```

@@ -14,15 +14,15 @@ public class LessonBook
 
     public int MaxStars => Math.Max(1, _stars.Count) * 3;
 
-    /// <summary>0 = Tunas, 1 = Bibit, 2 = Muda, 3 = Ahli. Mulai Muda, panen dapat +1 buah.</summary>
+    /// <summary>0 = Tunas, 1 = Bibit, 2 = Muda, 3 = Ahli. Mulai Muda, panen dapat +1 buah. (13 pelajaran x 3 = 39 bintang)</summary>
     public int Grade
     {
         get
         {
             int total = TotalStars;
-            if (total >= 13) return 3;
-            if (total >= 10) return 2;
-            if (total >= 6) return 1;
+            if (total >= 24) return 3;
+            if (total >= 19) return 2;
+            if (total >= 11) return 1;
             return 0;
         }
     }
@@ -38,9 +38,6 @@ public class LessonBook
     public int StarsFor(string lessonId) => _stars.GetValueOrDefault(lessonId);
 
     public bool HasSeen(string lessonId) => _stars.ContainsKey(lessonId);
-
-    /// <summary>Tutorial muncul kalau belum pernah lulus/dilewati. Event (hama) selalu muncul.</summary>
-    public bool ShouldPlay(CropLesson lesson) => !lesson.TutorialOnce || !HasSeen(lesson.Id);
 
     /// <summary>Simpan bintang. Bintang lama tidak pernah turun (latihan tidak menghapus hasil terbaik).</summary>
     public void Record(string lessonId, int stars)

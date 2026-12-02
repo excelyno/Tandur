@@ -39,14 +39,14 @@ public class JournalState : GameState
         }
     }
 
-    /// <summary>Tombol 1..5 atau klik baris = main lagi minigame itu (latihan, dunia tidak berubah).</summary>
+    /// <summary>Tombol 1..9 atau klik baris = main lagi minigame itu (latihan, dunia tidak berubah).</summary>
     private bool TryStartPractice(InputManager input)
     {
         IReadOnlyList<CropLesson> lessons = Game.LessonData.All;
 
-        for (int i = 0; i < lessons.Count && i < 6; i++)
+        for (int i = 0; i < lessons.Count; i++)
         {
-            bool byKey = input.WasPressed(Keys.D1 + i);
+            bool byKey = i < 9 && input.WasPressed(Keys.D1 + i);
             bool byMouse = input.MouseDownPressed(MouseButtons.Left)
                            && JournalMenu.BookRowRect(i).Contains(input.MousePosition);
             if (byKey || byMouse)

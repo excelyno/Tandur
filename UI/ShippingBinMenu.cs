@@ -90,7 +90,7 @@ public class ShippingBinMenu
         DrawHelp(g, faded);
 
         if (dragStack != null)
-            DrawDragGhost(g, dragStack, mouse);
+            ItemSlotView.DrawGhost(g, _assets, dragStack, mouse, SlotSize);
 
         if (dragStack == null && hover.HasValue)
         {
@@ -146,13 +146,6 @@ public class ShippingBinMenu
         const string help = "Drag & drop dengan mouse  ·  klik kanan = pindah semua  ·  Q/E ganti panel  ·  X/Esc tutup";
         SizeF size = g.MeasureString(help, _small);
         g.DrawString(help, _small, faded, PanelX + (PanelWidth - size.Width) / 2, PanelY + PanelHeight - 26);
-    }
-
-    /// <summary>Ikon barang yang sedang dipegang mouse, di tengah kursor.</summary>
-    private void DrawDragGhost(Graphics g, ItemStack stack, Point mouse)
-    {
-        var box = new Rectangle(mouse.X - SlotSize / 2, mouse.Y - SlotSize / 2, SlotSize, SlotSize);
-        ItemSlotView.Draw(g, _assets, box, stack);
     }
 
     /// <summary>Keterangan barang di bawah kursor: nama, harga, dan petunjuk pindah.</summary>

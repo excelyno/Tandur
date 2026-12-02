@@ -16,10 +16,33 @@ public abstract class Character : GameObject
     private const float WalkFramesPerSecond = 8f;
     private float _walkTimer;
 
+    /// <summary>Animasi badan (gepeng saat mencangkul, lompat saat dapat ikan). KOMPOSISI.</summary>
+    public Animator Body { get; } = new();
+
     public int AnimationFrame => IsMoving ? 1 + (int)(_walkTimer * WalkFramesPerSecond) % WalkFrames : 0;
 
     /// <summary>Awalan nama sprite, contoh "player" menjadi "player_down".</summary>
     protected abstract string SpritePrefix { get; }
+
+    /// <summary>Pose aksi sekarang (pemain menimpanya). None = frame jalan biasa.</summary>
+    public virtual ActionPose Pose => ActionPose.None;
+
+    /// <summary>Posisi tangan di dunia untuk pose sekarang (tempat alat dipegang). Ikut lompatan badan.</summary>
+    public Vector2 HandPosition => HandPositionFor(Pose);
+
+    /// <summary>Posisi tangan di dunia untuk pose tertentu (dipakai saat tangan berpindah dari satu pose ke pose lain).</summary>
+    public Vector2 HandPositionFor(ActionPose pose)
+    {
+        // Tangan ikut gepeng/condong bersama badan (titik putar = tengah bawah, sama seperti Animator.Draw)
+        Vector2 pixel = ActionPoses.HandPixel(pose, Facing);
+        RectangleF sprite = SpriteBounds;
+        Pose body = Body.Pose;
+        Vector2 fromFeet = new((pixel.X + 0.5f - sprite.Width / 2f) * body.ScaleX, (pixel.Y + 0.5f - sprite.Height) * body.ScaleY);
+        float radians = body.AngleDegrees * MathF.PI / 180f;
+        Vector2 turned = new(fromFeet.X * MathF.Cos(radians) - fromFeet.Y * MathF.Sin(radians),
+                             fromFeet.X * MathF.Sin(radians) + fromFeet.Y * MathF.Cos(radians));
+        return new Vector2(sprite.X + sprite.Width / 2f, sprite.Bottom + body.OffsetY) + turned;
+    }
 
     // Hitbox kecil di kaki (12x8). Gambar 16x32 berdiri di atasnya.
     public override SizeF HitboxSize => new(12f, 8f);
@@ -129,7 +152,8 @@ public abstract class Character : GameObject
     /// <summary>Semua karakter digambar dengan pola nama yang sama: "awalan_arah_frame", contoh "player_down_2".</summary>
     public override void Draw(Graphics g, IAssetProvider assets)
     {
-        string spriteKey = SpritePrefix + "_" + Facing.ToString().ToLower() + "_" + AnimationFrame;
-        assets.DrawSprite(g, spriteKey, SpriteBounds);
+        string frame = Pose == ActionPose.None ? AnimationFrame.ToString() : ActionPoses.SpriteSuffix(Pose);
+        string spriteKey = SpritePrefix + "_" + Facing.ToString().ToLower() + "_" + frame;
+        Body.Draw(g, assets, spriteKey, SpriteBounds);
     }
 }

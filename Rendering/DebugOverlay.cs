@@ -72,7 +72,7 @@ public class DebugOverlay
             $"Waktu    : {game.Time.Date}  {game.Time.ClockText}",
             $"Energi   : {player.Stamina.Current}/{player.Stamina.Max}",
             $"Objek    : {game.CurrentLocation.Objects.Count}",
-            "F4 = +5 bibit   F5 = +500g   F6 = +1 jam",
+            "F9 = panel admin (jalankan dengan --admin)",
         };
 
         const int pad = 8, lineHeight = 16;

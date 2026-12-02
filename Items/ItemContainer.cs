@@ -120,6 +120,30 @@ public class ItemContainer
             _slots[index] = null;
     }
 
+    /// <summary>
+    /// Susun ulang (drag & drop di tas): slot tujuan kosong = pindah, sejenis = gabung
+    /// (sisa yang tidak muat tetap di asal), beda jenis = tukar tempat.
+    /// </summary>
+    public void MoveSlot(int from, int to)
+    {
+        ItemStack? moving = GetSlot(from);
+        if (moving == null || from == to || to < 0 || to >= _slots.Length)
+            return;
+
+        ItemStack? target = _slots[to];
+        if (target != null && target.Item.IsSameKind(moving.Item) && target.SpaceLeft > 0)
+        {
+            int left = target.Add(moving.Quantity);
+            moving.Remove(moving.Quantity - left);
+            if (moving.IsEmpty)
+                _slots[from] = null;
+            return;
+        }
+
+        _slots[to] = moving;
+        _slots[from] = target;
+    }
+
     /// <summary>Ambil seluruh isi slot (misalnya untuk drag & drop atau memasukkan ke kotak).</summary>
     public ItemStack? TakeSlot(int index)
     {

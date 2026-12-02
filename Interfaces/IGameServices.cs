@@ -26,8 +26,8 @@ public interface IGameServices
     /// <summary>MVP 3: pindahkan pemain ke lokasi lain (pintu rumah).</summary>
     void WarpTo(string locationName, Point tile);
 
-    /// <summary>MVP 3: mulai memancing di tile air ini.</summary>
-    void StartFishing(Point waterTile);
+    /// <summary>MVP 3: mulai memancing (isi tenaga lempar ke arah hadap pemain).</summary>
+    void StartFishing();
 
     // ---------- MVP 4: cerita & efek ----------
 
@@ -75,11 +75,11 @@ public interface IGameServices
     LessonBook Lessons { get; }
 
     /// <summary>
-    /// Buka minigame panen tanaman ini. True = minigame terbuka dan `apply` dipanggil setelah selesai.
-    /// False = tanaman tidak punya minigame / sudah pernah lulus, jadi langsung panen seperti biasa.
+    /// Buka minigame panen tanaman ini (pertama kali = pelajaran lengkap, setelahnya = versi cepat).
+    /// True = minigame terbuka dan `apply` dipanggil setelah selesai. False = tidak punya minigame, langsung panen.
     /// </summary>
-    bool RunHarvestLesson(CropData crop, Action apply);
+    bool RunHarvestLesson(Crop crop, Action apply);
 
-    /// <summary>Buka minigame menangkap hama. Sama seperti di atas, tapi event ini selalu muncul.</summary>
-    bool RunPestLesson(Action apply);
+    /// <summary>Buka minigame hama. Tanaman digambar sesuai keadaannya sekarang (crop.SpriteKey).</summary>
+    bool RunPestLesson(Crop crop, HazardKind pest, Action apply);
 }

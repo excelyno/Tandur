@@ -2,6 +2,8 @@
 global using System.Diagnostics;
 global using System.Drawing.Drawing2D;
 global using System.Numerics;
+global using FarmGame.Admin;
+global using FarmGame.Animation;
 global using FarmGame.Core;
 global using FarmGame.Core.States;
 global using FarmGame.Data;

@@ -1,11 +1,13 @@
 [
   // Data ikan (MVP 3). Ikan baru = baris baru di sini (+ gambar di Tools/generate_assets.py).
-  // difficulty 1..5: makin besar, jarum minigame makin cepat & zona hijau makin sempit, dan makin jarang menggigit.
-  { "id": "carp",       "name": "Ikan Mas",   "sellPrice": 30,  "energyRestore": 15, "difficulty": 1, "seasons": ["Spring", "Summer", "Fall"] },
-  { "id": "mujair",     "name": "Mujair",     "sellPrice": 35,  "energyRestore": 15, "difficulty": 1, "seasons": ["Winter", "Spring"] },
-  { "id": "tilapia",    "name": "Nila",       "sellPrice": 45,  "energyRestore": 20, "difficulty": 2, "seasons": ["Spring", "Summer"] },
-  { "id": "catfish",    "name": "Lele",       "sellPrice": 65,  "energyRestore": 25, "difficulty": 3, "seasons": ["Spring", "Fall", "Winter"] },
-  { "id": "gourami",    "name": "Gurame",     "sellPrice": 90,  "energyRestore": 30, "difficulty": 3, "seasons": ["Summer", "Fall"] },
-  { "id": "eel",        "name": "Belut",      "sellPrice": 110, "energyRestore": 35, "difficulty": 4, "seasons": ["Fall", "Winter"] },
-  { "id": "snakehead",  "name": "Ikan Gabus", "sellPrice": 150, "energyRestore": 40, "difficulty": 5, "seasons": ["Summer", "Winter"] }
+  // difficulty 1..5: makin besar, tarikan ikan makin kuat, dan makin jarang menggigit.
+  // behavior: cara ikan melawan saat ditarik = calm (tenang) | dart (melesat) | jumper (melompat) | diver (menyelam)
+  // minSize/maxSize: ukuran acak dalam cm. fact: satu fakta singkat untuk anak (tampil di kartu tangkapan).
+  { "id": "carp",      "name": "Ikan Mas",   "sellPrice": 30,  "energyRestore": 15, "difficulty": 1, "seasons": ["Spring", "Summer", "Fall"], "behavior": "calm",   "minSize": 20, "maxSize": 60, "fact": "Ikan mas bisa hidup puluhan tahun dan suka mencari makan di dasar kolam." },
+  { "id": "mujair",    "name": "Mujair",     "sellPrice": 35,  "energyRestore": 15, "difficulty": 1, "seasons": ["Winter", "Spring"],         "behavior": "calm",   "minSize": 10, "maxSize": 30, "fact": "Induk mujair menjaga telur dan anaknya di dalam mulutnya." },
+  { "id": "tilapia",   "name": "Nila",       "sellPrice": 45,  "energyRestore": 20, "difficulty": 2, "seasons": ["Spring", "Summer"],         "behavior": "dart",   "minSize": 15, "maxSize": 40, "fact": "Nila tumbuh cepat, jadi banyak dipelihara petani di kolam." },
+  { "id": "catfish",   "name": "Lele",       "sellPrice": 65,  "energyRestore": 25, "difficulty": 3, "seasons": ["Spring", "Fall", "Winter"], "behavior": "diver",  "minSize": 20, "maxSize": 50, "fact": "Lele memakai kumisnya untuk meraba makanan di air yang keruh." },
+  { "id": "gourami",   "name": "Gurame",     "sellPrice": 90,  "energyRestore": 30, "difficulty": 3, "seasons": ["Summer", "Fall"],           "behavior": "dart",   "minSize": 25, "maxSize": 60, "fact": "Gurame bisa mengambil napas dari udara di permukaan air." },
+  { "id": "eel",       "name": "Belut",      "sellPrice": 110, "energyRestore": 35, "difficulty": 4, "seasons": ["Fall", "Winter"],           "behavior": "diver",  "minSize": 30, "maxSize": 70, "fact": "Belut suka bersembunyi di lubang-lubang lumpur sawah." },
+  { "id": "snakehead", "name": "Ikan Gabus", "sellPrice": 150, "energyRestore": 40, "difficulty": 5, "seasons": ["Summer", "Winter"],         "behavior": "jumper", "minSize": 25, "maxSize": 80, "fact": "Ikan gabus bisa bertahan hidup di lumpur saat sawah mulai kering." }
 ]

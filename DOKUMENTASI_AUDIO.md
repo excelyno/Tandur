@@ -100,3 +100,22 @@ Folder tujuan default `Assets/SFX`; bisa dioverride:
   kalau nanti mau mixer penuh. Belum ditambahkan agar tetap tanpa dependency.
 - **Musik latar**: file musik besar di `Assets/SFX` belum dipakai game.
 - **Reverb realistis**: yang dipakai tap-delay, bukan convolution.
+
+## Perbaikan pemetaan suara (2026-12-02)
+
+Setelah klip Oculus dipasang, beberapa grup varian berisi suara yang tidak cocok dengan aksinya.
+Karena `SoundPlayer` memilih varian **acak**, suara yang salah muncul secara acak.
+
+| Grup | Masalah | Perbaikan |
+|---|---|---|
+| `wood` (menebang) | `wood_2` = pohon berderak lalu tumbang, `wood_3` = desir daun panjang | `wood_2` dipindah jadi `tree_fall.wav`, `wood_3` dihapus. Varian `wood_2`/`wood_3` baru = `wood.wav` dengan nada ±7% |
+| `hoe` (mencangkul) | `hoe.wav` dan `hoe_2.wav` adalah file yang **sama persis** dengan `stone.wav` / `stone_3.wav` | Dibuat ulang dari voice prosedural `hoe` (dentum tanah) |
+| `harvest`, `plant`, `water` | Bagian awal klip pelan, jadi puncak suara telat 0,1–0,3 detik dari aksi | Bagian awal yang pelan dipotong (mulai saat suara mencapai 25% puncak) |
+
+Suara baru: `tree_fall` diputar `World/Objects/FallingTree.cs` 0,12 detik setelah pohon mulai tumbang
+(puncak "brak" jatuh tepat saat pohon menyentuh tanah).
+
+Aturan untuk klip baru: **semua varian dalam satu grup harus bunyi yang sama** (hanya beda sedikit).
+Bunyi yang beda (misalnya pohon tumbang vs tebasan) = nama grup baru + satu baris `PlaySound("nama")` di kode.
+
+Catatan: `System.Media.SoundPlayer` hanya memutar **satu suara sekaligus** per game; suara baru memotong suara lama.

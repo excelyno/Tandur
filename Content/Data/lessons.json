@@ -1,67 +1,121 @@
 [
   // Minigame bercocok tanam. Satu baris = satu minigame.
+  // Pertama kali = pelajaran lengkap (cara main, fakta, bintang). Setelah itu = versi cepat SETIAP panen / ada hama.
   //
   // id           : kunci unik (dipakai untuk menyimpan bintang)
-  // cropId       : tanaman pemicunya. "" = event (hama), dipakai untuk semua tanaman.
-  // widget       : Timing | Grid | Hold | Drag  (jenis permainan; gambar & aturannya sudah ada di kode)
-  // tutorialOnce : true  = hanya muncul sekali (setelah lulus, aksi berikutnya otomatis)
-  //                false = selalu muncul (event hama, karena ini aksi menanganinya)
+  // cropId       : tanaman yang dipanen. "" = pelajaran hama (isi "pest")
+  // pest         : aphid | snail | crow | mold  (hanya pelajaran hama)
+  // widget       : gerakan tangan, dan kelasnya di kode:
+  //                Pull (cabut/patahkan)  Cut (potong tangkai)  Twist (putar buah)  Pick (petik yang benar)
+  //                Scrub (gosok pelan)    Snail (ambil bekicot) Shoo (usir burung)
+  // count        : berapa kali harus berhasil (Cut: jumlah sabetan, Twist: jumlah buah, Shoo: jumlah burung)
+  // pullDown     : Pull ke bawah (jagung) atau ke atas (parsnip)
   // wrongAllowed : berapa kali boleh salah. Lewat dari ini = tetap selesai dengan 1 bintang.
 
   {
-    "id": "tomato_pick", "cropId": "tomato", "widget": "Hold", "tutorialOnce": true,
-    "title": "Petik Tomat dengan Halus",
-    "goal": "Tahan tombol sampai penanda masuk zona hijau, lalu lepas.",
-    "fact": "Tomat mudah pecah. Putar pelan-pelan, jangan ditarik keras.",
-    "tip": "Terlalu lama menahan = buahnya pecah. Lepas tepat di zona hijau.",
-    "targetMin": 0.45, "targetMax": 0.70, "fillSpeed": 0.55, "rounds": 2, "wrongAllowed": 2
+    "id": "parsnip_pull", "cropId": "parsnip", "widget": "Pull", "count": 1,
+    "title": "Cabut Parsnip",
+    "goal": "Pegang daunnya, goyang kiri-kanan sampai tanah gembur, lalu tarik ke atas.",
+    "fact": "Parsnip adalah akar yang tumbuh ke dalam tanah. Tanah digoyang dulu supaya akarnya tidak patah.",
+    "tip": "Tarik paksa saat tanah masih keras = daunnya putus.",
+    "wrongAllowed": 2
   },
   {
-    "id": "eggplant_pick", "cropId": "eggplant", "widget": "Grid", "tutorialOnce": true,
+    "id": "potato_dig", "cropId": "potato", "widget": "Scrub", "count": 4,
+    "title": "Gali Kentang Hati-hati",
+    "goal": "Gosok gundukan tanah pelan-pelan sampai semua kentang terlihat.",
+    "fact": "Satu tanaman kentang punya banyak umbi di bawah tanah. Umbi itulah yang kita makan.",
+    "tip": "Menggosok terlalu kencang membuat kulit kentang lecet.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "kale_pick", "cropId": "kale", "widget": "Pick",
+    "title": "Petik Daun Kale dari Luar",
+    "goal": "Petik daun tua yang besar di luar. Daun muda di tengah biarkan.",
+    "fact": "Kale dipetik daun tuanya saja. Pucuk dibiarkan supaya tumbuh lagi.",
+    "tip": "Daun muda warnanya lebih pucat dan tegak di tengah.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "cauliflower_cut", "cropId": "cauliflower", "widget": "Cut", "count": 1,
+    "title": "Potong Kembang Kol",
+    "goal": "Sabet pisau melintasi tangkai di garis putus-putus, di bawah bunganya.",
+    "fact": "Yang kita makan dari kembang kol adalah kuntum bunganya yang masih rapat.",
+    "tip": "Jangan kena bunganya, nanti rusak dan cepat busuk.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "tomato_pick", "cropId": "tomato", "widget": "Twist", "count": 3,
+    "title": "Petik Tomat dengan Diputar",
+    "goal": "Pegang tomat, lalu putari pelan-pelan satu putaran sampai lepas.",
+    "fact": "Tomat mudah pecah. Diputar pelan, bukan ditarik keras, supaya tangkainya lepas sendiri.",
+    "tip": "Lingkaran jadi merah = terlalu cepat. Pelankan!",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "corn_snap", "cropId": "corn", "widget": "Pull", "pullDown": true, "count": 1,
+    "title": "Patahkan Tongkol Jagung",
+    "goal": "Pegang tongkolnya, putar kiri-kanan, lalu tarik ke bawah sampai patah.",
+    "fact": "Jagung dipanen saat rambutnya sudah cokelat kering. Tongkol dipatahkan dengan diputar ke bawah.",
+    "tip": "Ditarik tanpa diputar = tongkolnya tidak mau lepas.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "eggplant_pick", "cropId": "eggplant", "widget": "Pick",
     "title": "Petik Terong yang Matang",
-    "goal": "Klik hanya terong yang sudah matang. Yang pucat biarkan dulu.",
+    "goal": "Petik terong yang ungu mengilap. Yang pucat biarkan dulu.",
     "fact": "Terong dipetik saat kulitnya mengilap dan bijinya masih muda.",
     "tip": "Terong muda warnanya pucat. Tunggu sampai tua sedikit.",
-    "rows": 3, "cols": 4, "mode": "pick", "targets": 3, "wrongAllowed": 2
+    "wrongAllowed": 2
   },
   {
-    "id": "potato_dig", "cropId": "potato", "widget": "Drag", "tutorialOnce": true,
-    "title": "Gali Kentang Hati-hati",
-    "goal": "Tahan klik lalu putari gundukan sampai lingkaran penuh. Jangan menyentuh umbinya.",
-    "fact": "Kentang tumbuh di dalam tanah. Cangkul dari samping supaya umbi tidak terluka.",
-    "tip": "Jaga jarak dari tengah — di situ umbinya berada.",
-    "tolerance": 0.13, "wrongAllowed": 2
-  },
-  {
-    "id": "kale_pick", "cropId": "kale", "widget": "Grid", "tutorialOnce": true,
-    "title": "Petik Daun Kale dari Luar",
-    "goal": "Klik daun dari paling luar, lalu makin ke dalam. Sisakan pucuknya.",
-    "fact": "Kale dipetik daun tuanya saja. Pucuk dibiarkan supaya tumbuh lagi.",
-    "tip": "Urutannya dari luar ke dalam, ya.",
-    "rows": 3, "cols": 5, "mode": "order", "targets": 4, "wrongAllowed": 2
-  },
-  {
-    "id": "corn_snap", "cropId": "corn", "widget": "Timing", "tutorialOnce": true,
-    "title": "Kupas & Patahkan Jagung",
-    "goal": "Tekan saat penanda di zona hijau untuk mematahkan tongkol.",
-    "fact": "Jagung dipanen saat rambutnya sudah cokelat kering. Patahkan dengan diputar.",
-    "tip": "Kalau meleset, tongkolnya tetap ada. Coba lagi.",
-    "hits": 3, "needleSpeed": 0.80, "zoneWidth": 0.24, "wrongAllowed": 2
-  },
-  {
-    "id": "chili_pick", "cropId": "chili", "widget": "Grid", "tutorialOnce": true,
+    "id": "chili_pick", "cropId": "chili", "widget": "Pick",
     "title": "Petik Cabai yang Merah",
-    "goal": "Klik hanya cabai yang sudah merah. Yang masih hijau biarkan dulu.",
+    "goal": "Petik cabai yang sudah merah. Yang masih hijau biarkan dulu.",
     "fact": "Cabai dipetik bersama tangkainya, bukan ditarik buahnya, supaya cabang tidak rusak.",
-    "tip": "Cabai hijau masih muda. Petik yang merah saja, lalu cabai baru tumbuh lagi.",
-    "rows": 3, "cols": 4, "mode": "pick", "targets": 3, "wrongAllowed": 2
+    "tip": "Cabai hijau masih muda. Petik yang merah saja, nanti tumbuh lagi.",
+    "wrongAllowed": 2
   },
   {
-    "id": "pest_catch", "cropId": "", "widget": "Grid", "tutorialOnce": false,
-    "title": "Tangkap Hama",
-    "goal": "Klik semua hama. Jangan sampai terkena daun tanaman.",
-    "fact": "Kutu, bekicot, dan burung memakan tanaman. Periksa ladang tiap pagi.",
-    "tip": "Hama yang dibiarkan 2 hari membuat panen berkurang 1 buah.",
-    "rows": 3, "cols": 4, "mode": "avoid", "targets": 4, "wrongAllowed": 2
+    "id": "pumpkin_cut", "cropId": "pumpkin", "widget": "Cut", "count": 2,
+    "title": "Potong Tangkai Labu",
+    "goal": "Sabet tangkai labu di garis putus-putus dua kali. Sisakan sedikit tangkai di labunya.",
+    "fact": "Labu yang tangkainya disisakan bisa disimpan berbulan-bulan tanpa busuk.",
+    "tip": "Tangkai labu keras, jadi perlu dua sabetan.",
+    "wrongAllowed": 2
+  },
+
+  // ---------- Hama: tanaman digambar sesuai keadaannya saat itu ----------
+  {
+    "id": "pest_snail", "cropId": "", "pest": "snail", "widget": "Snail",
+    "title": "Ambil Bekicot",
+    "goal": "Sibak daun untuk mencari bekicot, lalu seret semuanya ke ember.",
+    "fact": "Bekicot keluar saat lembap dan bersembunyi di bawah daun. Petani mengambilnya dengan tangan.",
+    "tip": "Bekicot yang dibiarkan lama akan menggigit daun.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "pest_aphid", "cropId": "", "pest": "aphid", "widget": "Scrub",
+    "title": "Usir Kutu Daun",
+    "goal": "Usap kutu di daun dengan spons, pelan-pelan, sampai bersih.",
+    "fact": "Kutu daun mengisap cairan daun. Bisa dibersihkan dengan air sabun atau dimakan kepik.",
+    "tip": "Daun muda mudah sobek. Usap pelan.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "pest_crow", "cropId": "", "pest": "crow", "widget": "Shoo", "count": 5,
+    "title": "Usir Burung",
+    "goal": "Klik burung yang datang sebelum mematuk tanamanmu.",
+    "fact": "Petani memasang orang-orangan sawah dan jaring supaya burung tidak memakan biji.",
+    "tip": "Burung datang dari kiri dan kanan bergantian.",
+    "wrongAllowed": 2
+  },
+  {
+    "id": "pest_mold", "cropId": "", "pest": "mold", "widget": "Pick",
+    "title": "Potong Daun Berjamur",
+    "goal": "Potong daun yang berbintik putih. Daun yang sehat biarkan.",
+    "fact": "Jamur menyebar lewat daun yang basah. Daun sakit dibuang supaya tidak menular.",
+    "tip": "Siram tanah, bukan daunnya, supaya jamur tidak datang.",
+    "wrongAllowed": 2
   }
 ]

@@ -11,11 +11,25 @@ public class Player : Character
     private bool _wantsToRun;
     private float _actionCooldown; // sisa jeda setelah pakai alat (detik)
 
-    // MVP 5: animasi ayunan alat (gambar alat berputar di tangan)
-    private const float SwingSeconds = 0.3f;
+    // ---------- Animasi aksi: badan berganti pose, alat menempel di tangan ----------
+
+    private enum SwingKind { Swing, Pour, Plant, Eat }
+
+    private const float SwingSeconds = 0.34f;   // <= ToolCooldownSeconds: selesai sebelum pemain boleh jalan lagi
+    private const float WindupEnd = 0.28f;      // 0 .. 0,28 = ancang-ancang (alat diangkat ke belakang)
+    private const float StrikeEnd = 0.55f;      // 0,28 .. 0,55 = hantam; sisanya kembali pelan
+
+    private const float RestAngle = 20f;        // sudut "samping" (lihat HeldItem): 0 = tegak, 90 = ke depan
+    private const float WindupAngle = -75f;
+    private const float StrikeAngle = 120f;
+
     private float _swingTimer;
-    private string? _swingSprite;
-    private bool _swingIsPour;     // penyiram: dimiringkan, bukan diayun
+    private string? _swingSprite;               // null = tidak memegang apa-apa (menanam, makan)
+    private SwingKind _swingKind;
+    private bool _impactPlayed;
+    private ActionPose _lockedPose;             // dipasang dari luar (memancing)
+
+    private float SwingProgress => 1f - _swingTimer / SwingSeconds;
 
     public Inventory Inventory { get; } = new(GameConfig.InventorySize);
     public Wallet Wallet { get; } = new(GameConfig.StartingGold);
@@ -23,6 +37,27 @@ public class Player : Character
     public Relationships Relationships { get; } = new();   // MVP 4: pertemanan dengan warga
 
     protected override string SpritePrefix => "player";
+
+    /// <summary>Pose sekarang: pose kunci (memancing) > pose ayunan > jalan biasa.</summary>
+    public override ActionPose Pose
+    {
+        get
+        {
+            if (_lockedPose != ActionPose.None)
+                return _lockedPose;
+            if (_swingTimer <= 0)
+                return ActionPose.None;
+            return _swingKind switch
+            {
+                SwingKind.Pour or SwingKind.Eat => ActionPose.Hold,
+                SwingKind.Plant => ActionPose.Strike,
+                _ => SwingProgress < WindupEnd ? ActionPose.Raise : ActionPose.Strike
+            };
+        }
+    }
+
+    /// <summary>Kunci pose dari luar (FishingState). None = lepas kunci.</summary>
+    public void LockPose(ActionPose pose) => _lockedPose = pose;
 
     public float CurrentSpeed => _wantsToRun ? GameConfig.PlayerRunSpeed : GameConfig.PlayerWalkSpeed;
 
@@ -40,6 +75,27 @@ public class Player : Character
             if (Facing == Direction.Left) return new Point(tile.X - 1, tile.Y);
             return new Point(tile.X + 1, tile.Y);
         }
+    }
+
+    /// <summary>Tile yang ditunjuk mouse (dalam jangkauan 1 tile). null = pakai tile depan.</summary>
+    private Point? _aimTile;
+
+    /// <summary>Sasaran alat dan tombol periksa: tile yang ditunjuk mouse, atau tile depan (keyboard).</summary>
+    public Point TargetTile => _aimTile ?? FacingTile;
+
+    /// <summary>Arahkan ke tile (mouse). Pemain ikut menoleh ke arahnya. null = kembali ke tile depan.</summary>
+    public void AimAt(Point? tile)
+    {
+        _aimTile = tile;
+        if (tile is not Point target)
+            return;
+
+        int dx = target.X - TilePosition.X;
+        int dy = target.Y - TilePosition.Y;
+        if (dx != 0)
+            Facing = dx > 0 ? Direction.Right : Direction.Left;
+        else if (dy != 0)
+            Facing = dy > 0 ? Direction.Down : Direction.Up;
     }
 
     public Player(string name) : base(name)
@@ -61,7 +117,8 @@ public class Player : Character
 
     public override void Update(float deltaSeconds)
     {
-        _swingTimer = Math.Max(0, _swingTimer - deltaSeconds);
+        UpdateSwing(deltaSeconds);
+        Body.Update(deltaSeconds);
         if (IsBusy)
         {
             _actionCooldown -= deltaSeconds;
@@ -82,26 +139,62 @@ public class Player : Character
         if (Inventory.SelectedItem is not IUsable usable)
             return ActionResult.None();
 
-        ActionResult result = usable.Use(new ActionContext(this, Location, FacingTile, services));
+        ActionResult result = usable.Use(new ActionContext(this, Location, TargetTile, services));
 
         if (result.Success)
         {
             if (usable.ConsumesOnUse)
                 Inventory.RemoveFromSlot(Inventory.SelectedIndex, 1);   // bibit berkurang
             _actionCooldown = GameConfig.ToolCooldownSeconds;
-            StartSwing(usable as Item);
+            if (usable is WateringCan can)
+                StartSwing(SwingKind.Pour, can.SpriteKey);
+            else if (usable is Tool tool and not FishingRod)   // pancing punya animasi sendiri di FishingState
+                StartSwing(SwingKind.Swing, tool.SpriteKey);
+            else if (usable is Seed)
+                StartSwing(SwingKind.Plant, null);
         }
         return result;
     }
 
-    /// <summary>Alat (selain pancing, yang punya layar sendiri) diayun; bibit tidak.</summary>
-    private void StartSwing(Item? item)
+    private void StartSwing(SwingKind kind, string? sprite)
     {
-        if (item is not Tool || item is FishingRod)
-            return;
-        _swingSprite = item.SpriteKey;
-        _swingIsPour = item is WateringCan;
+        _swingKind = kind;
+        _swingSprite = sprite;
         _swingTimer = SwingSeconds;
+        _impactPlayed = false;
+
+        float lean = Facing switch { Direction.Right => 1f, Direction.Left => -1f, _ => 0f };
+        switch (kind)
+        {
+            case SwingKind.Swing:
+                Body.Play(new SquashTween(-0.1f, 0.12f));             // ancang-ancang: badan meregang ke atas
+                break;
+            case SwingKind.Pour:
+                Body.Play(new LeanTween(5f * lean, SwingSeconds));   // condong ke arah air
+                break;
+            case SwingKind.Plant:
+                Body.Play(new SquashTween(0.15f, 0.3f));              // membungkuk menanam
+                break;
+            case SwingKind.Eat:
+                Body.Play(new HopTween(2f, 0.25f));
+                break;
+        }
+    }
+
+    private void UpdateSwing(float deltaSeconds)
+    {
+        if (_swingTimer <= 0)
+            return;
+        _swingTimer = Math.Max(0, _swingTimer - deltaSeconds);
+
+        // Detik hantaman: badan gepeng + condong ke depan (terasa "nendang")
+        if (_swingKind == SwingKind.Swing && !_impactPlayed && SwingProgress >= WindupEnd)
+        {
+            _impactPlayed = true;
+            Body.Play(new SquashTween(0.2f, 0.2f));
+            float lean = Facing switch { Direction.Right => 5f, Direction.Left => -5f, _ => 0f };
+            Body.Play(new LeanTween(lean, 0.25f));
+        }
     }
 
     /// <summary>MVP 5: menghadap ke atas = alat di belakang badan, arah lain = di depan.</summary>
@@ -116,34 +209,45 @@ public class Player : Character
     }
 
     /// <summary>
-    /// Gambar alat berputar di sekitar tangan. Sudut 0 = alat tegak (gagang di bawah), 90 = mengarah ke depan.
-    /// Ayunan: diangkat ke belakang lalu dihantamkan ke depan dengan cepat (ease-out).
+    /// Gambar alat di tangan. Tiga babak ayunan:
+    ///   1. ancang-ancang: alat diangkat ke belakang (pose Raise), melambat di puncak
+    ///   2. hantam: alat dihantam ke depan, sedikit kebablasan lalu kembali (OutBack), tangan pindah ke pose Strike
+    ///   3. kembali pelan ke posisi istirahat
+    /// Penyiram: dimiringkan pelan, ditahan, lalu ditegakkan lagi.
     /// </summary>
     private void DrawSwing(Graphics g, IAssetProvider assets)
     {
         if (_swingTimer <= 0 || _swingSprite == null)
             return;
 
-        float t = 1f - _swingTimer / SwingSeconds;
-        float eased = 1f - (1f - t) * (1f - t);
-        float angle = _swingIsPour ? 20f + 70f * eased : -50f + 160f * eased;
-
+        float p = SwingProgress;
+        float angle;
         Vector2 hand;
-        float mirror = 1f;
-        switch (Facing)
+
+        if (_swingKind == SwingKind.Pour)
         {
-            case Direction.Left: hand = new Vector2(Position.X + 2, Position.Y - 7); mirror = -1f; break;
-            case Direction.Right: hand = new Vector2(Position.X + 10, Position.Y - 7); break;
-            case Direction.Up: hand = new Vector2(Position.X + 9, Position.Y - 12); angle = _swingIsPour ? 30 * eased : -20f + 40f * eased; break;
-            default: hand = new Vector2(Position.X + 9, Position.Y - 4); angle = _swingIsPour ? 150f + 40f * eased : 100f + 90f * eased; break;
+            float tilt = p < 0.3f ? Ease.InOutSine(p / 0.3f) : p > 0.8f ? 1f - Ease.InOutSine((p - 0.8f) / 0.2f) : 1f;
+            angle = 40f + 75f * tilt;
+            hand = HandPositionFor(ActionPose.Hold);
+        }
+        else if (p < WindupEnd)
+        {
+            angle = RestAngle + (WindupAngle - RestAngle) * Ease.OutCubic(p / WindupEnd);
+            hand = HandPositionFor(ActionPose.Raise);
+        }
+        else if (p < StrikeEnd)
+        {
+            float k = Ease.OutBack((p - WindupEnd) / (StrikeEnd - WindupEnd));
+            angle = WindupAngle + (StrikeAngle - WindupAngle) * k;
+            hand = Vector2.Lerp(HandPositionFor(ActionPose.Raise), HandPositionFor(ActionPose.Strike), Math.Min(1f, k));
+        }
+        else
+        {
+            angle = StrikeAngle - 15f * Ease.InOutSine((p - StrikeEnd) / (1f - StrikeEnd));
+            hand = HandPositionFor(ActionPose.Strike);
         }
 
-        GraphicsState state = g.Save();
-        g.TranslateTransform(hand.X, hand.Y);
-        g.ScaleTransform(mirror, 1f);
-        g.RotateTransform(angle);
-        assets.DrawSprite(g, _swingSprite, new RectangleF(-4, -13, 13, 13));
-        g.Restore(state);
+        HeldItem.Draw(g, assets, _swingSprite, hand, angle, Facing);
     }
 
     /// <summary>Tombol X / klik kanan: periksa benda di depan. Kalau tidak ada, coba makan item terpilih.</summary>
@@ -153,9 +257,9 @@ public class Player : Character
             return ActionResult.None();
 
         // 1. Ada sesuatu yang bisa diperiksa di depan? (panen, kotak kirim, pintu, meja toko, papan, warga)
-        IInteractable? target = Location.GetInteractableAt(FacingTile);
+        IInteractable? target = Location.GetInteractableAt(TargetTile);
         if (target != null && target.CanInteract(this))
-            return target.Interact(new ActionContext(this, Location, FacingTile, services));
+            return target.Interact(new ActionContext(this, Location, TargetTile, services));
 
         // 2. Kalau tidak, dan pegang makanan -> makan
         if (Inventory.SelectedItem is IEdible food)
@@ -164,6 +268,7 @@ public class Player : Character
             if (result.Success)
             {
                 Inventory.RemoveFromSlot(Inventory.SelectedIndex, 1);
+                StartSwing(SwingKind.Eat, null);
                 if (Location is IGameServices game)
                     game.PlaySound("eat");
             }

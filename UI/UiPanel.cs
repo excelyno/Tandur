@@ -55,7 +55,7 @@ public static class UiPanel
         return r;
     }
 
-    private static GraphicsPath RoundedRect(Rectangle r, int radius)
+    public static GraphicsPath RoundedRect(Rectangle r, int radius)
     {
         int d = radius * 2;
         GraphicsPath path = new();

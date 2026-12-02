@@ -15,11 +15,14 @@ public class SpriteAssets : IAssetProvider
     private readonly ImageAttributes _noBleed = new();                // cegah garis tipis di tepi gambar saat diperbesar
     private readonly ImageAttributes _faded = new();                  // MVP 5: sama, tapi tembus pandang
     private float _opacity = 1f;
+    private readonly ImageAttributes _recolored = new();
+    private ColorMatrix? _recolor;
 
     public SpriteAssets()
     {
         _noBleed.SetWrapMode(WrapMode.TileFlipXY);
         _faded.SetWrapMode(WrapMode.TileFlipXY);
+        _recolored.SetWrapMode(WrapMode.TileFlipXY);
 
         string folder = Path.Combine(AppContext.BaseDirectory, "Assets");
         if (!Directory.Exists(folder))
@@ -53,6 +56,17 @@ public class SpriteAssets : IAssetProvider
                 return;
             _opacity = clamped;
             _faded.SetColorMatrix(new ColorMatrix { Matrix33 = clamped });
+        }
+    }
+
+    public ColorMatrix? Recolor
+    {
+        get => _recolor;
+        set
+        {
+            _recolor = value;
+            if (value != null)
+                _recolored.SetColorMatrix(value);
         }
     }
 
@@ -265,7 +279,8 @@ public class SpriteAssets : IAssetProvider
 
         var rect = new Rectangle((int)MathF.Round(dest.X), (int)MathF.Round(dest.Y),
                                  (int)MathF.Round(dest.Width), (int)MathF.Round(dest.Height));
-        g.DrawImage(image, rect, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, _opacity < 0.999f ? _faded : _noBleed);
+        g.DrawImage(image, rect, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel,
+                    _recolor != null ? _recolored : _opacity < 0.999f ? _faded : _noBleed);
         return true;
     }
 }

@@ -7,7 +7,8 @@ namespace FarmGame.UI;
 /// </summary>
 public class JournalMenu
 {
-    private const int BookRowHeight = 44;
+    private const int BookRowHeight = 50;
+    private const int BookRows = 7;
 
     private readonly IAssetProvider _assets;
     private readonly Font _title = new("Segoe UI", 16f, FontStyle.Bold);
@@ -23,8 +24,11 @@ public class JournalMenu
     /// <summary>Kotak satu baris Buku Tani di layar (dipakai JournalState untuk klik mouse).</summary>
     public static Rectangle BookRowRect(int index)
     {
+        // Dua kolom x 7 baris (13 pelajaran)
         var panel = new Rectangle(70, 40, GameConfig.ScreenWidth - 140, GameConfig.ScreenHeight - 80);
-        return new Rectangle(panel.X + 24, panel.Y + 92 + index * BookRowHeight, panel.Width - 48, BookRowHeight - 6);
+        int width = (panel.Width - 48 - 12) / 2;
+        int column = index / BookRows, row = index % BookRows;
+        return new Rectangle(panel.X + 24 + column * (width + 12), panel.Y + 62 + row * BookRowHeight, width, BookRowHeight - 6);
     }
 
     public void Draw(Graphics g, Game game, bool showBook = false)
@@ -79,14 +83,14 @@ public class JournalMenu
             // Tombol angka di kiri
             g.DrawString((i + 1).ToString(), _heading, faded, row.X + 10, row.Y + row.Height / 2 - 8);
 
-            string label = lesson.IsEvent ? lesson.Title + " (setiap ada hama)" : lesson.Title;
+            string label = lesson.IsEvent ? lesson.Title + " (hama)" : lesson.Title;
             g.DrawString(label, _heading, ink, row.X + 30, row.Y + 6);
             g.DrawString(seen ? lesson.Fact : "Belum dicoba. " + lesson.Fact, _small, faded,
-                         new RectangleF(row.X + 30, row.Y + 22, row.Width - 160, 20));
+                         new RectangleF(row.X + 30, row.Y + 22, row.Width - 110, 22));
 
             for (int s = 0; s < 3; s++)
             {
-                var center = new PointF(row.Right - 70 + s * 22, row.Y + row.Height / 2f);
+                var center = new PointF(row.Right - 66 + s * 20, row.Y + row.Height / 2f);
                 var dest = new RectangleF(center.X - 8, center.Y - 8, 16, 16);
                 _assets.DrawSprite(g, s < stars ? "star_full" : "star_empty", dest);
             }
@@ -94,7 +98,7 @@ public class JournalMenu
 
         g.DrawString($"Tingkat: {game.Lessons.GradeName}  ({game.Lessons.TotalStars} bintang)",
                      _title, gold, panel.X + 24, panel.Bottom - 60);
-        g.DrawString("1..5 atau klik baris = coba lagi (latihan, kebun tidak berubah)",
+        g.DrawString("Klik baris (atau 1..9) = coba lagi (latihan, kebun tidak berubah)",
                      _small, faded, panel.X + 24, panel.Bottom - 32);
     }
 

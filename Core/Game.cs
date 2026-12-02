@@ -82,6 +82,8 @@ public class Game : IGameServices
     public InteractionPrompt Prompt { get; } = new();            // MVP 5
     public ToastQueue Toasts { get; } = new();
     public DebugOverlay Debug { get; } = new();
+    public AdminSettings Admin { get; } = new();        // mode demo (presentasi)
+    public AdminPanel AdminPanel { get; } = new();
     public int Fps { get; private set; }
 
     /// <summary>MVP 5: menu judul minta game ditutup.</summary>
@@ -302,36 +304,41 @@ public class Game : IGameServices
     }
 
     /// <summary>Dari IGameServices: dipanggil pancing.</summary>
-    public void StartFishing(Point waterTile) => ChangeState(new FishingState(this, waterTile));
+    public void StartFishing() => ChangeState(new FishingState(this));
 
     // ---------- Minigame bercocok tanam ----------
 
-    /// <summary>Buka minigame panen tanaman ini (kalau ada dan belum pernah lulus).</summary>
-    public bool RunHarvestLesson(CropData crop, Action apply)
+    /// <summary>Minigame panen. Pertama kali = pelajaran lengkap; sesudahnya versi cepat setiap panen.</summary>
+    public bool RunHarvestLesson(Crop crop, Action apply)
     {
-        CropLesson? lesson = LessonData.ForCrop(crop.Id);
-        if (lesson == null || !Lessons.ShouldPlay(lesson))
-            return false;
+        CropLesson? lesson = LessonData.ForCrop(crop.Data.Id);
+        return lesson != null && OpenLesson(lesson, crop.SpriteKey, apply);
+    }
 
-        PlaySound("ui_open");
-        ChangeState(new CropLessonState(this, lesson, apply));
+    /// <summary>Dari IGameServices: menangani hama dengan tanaman pemain apa adanya.</summary>
+    public bool RunPestLesson(Crop crop, HazardKind pest, Action apply)
+    {
+        CropLesson? lesson = LessonData.ForPest(pest);
+        return lesson != null && OpenLesson(lesson, crop.SpriteKey, apply);
+    }
+
+    private bool OpenLesson(CropLesson lesson, string plantSprite, Action apply)
+    {
+        bool quick = Lessons.HasSeen(lesson.Id);
+        if (!quick)
+            PlaySound("ui_open");
+        ChangeState(new CropLessonState(this, lesson, plantSprite, apply, quick));
         return true;
     }
 
-    /// <summary>Dari IGameServices: menangkap hama. Event ini selalu memakai minigame.</summary>
-    public bool RunPestLesson(Action apply)
+    /// <summary>Latihan dari Buku Tani: main lagi tanpa mengubah dunia. Hama memakai tanaman contoh.</summary>
+    public void StartPracticeLesson(CropLesson lesson)
     {
-        CropLesson? lesson = LessonData.Pest;
-        if (lesson == null)
-            return false;
-
-        PlaySound("ui_open");
-        ChangeState(new CropLessonState(this, lesson, apply));
-        return true;
+        string cropId = lesson.IsEvent
+            ? Crops.All.FirstOrDefault(crop => crop.Hazard == lesson.PestKind)?.Id ?? "kale"
+            : lesson.CropId;
+        ChangeState(new CropLessonState(this, lesson, $"crop_{cropId}_3", null, quick: false));
     }
-
-    /// <summary>Latihan dari Buku Tani: main lagi tanpa mengubah dunia.</summary>
-    public void StartPracticeLesson(CropLesson lesson) => ChangeState(new CropLessonState(this, lesson, null));
 
     // ---------- MVP 4: dialog, pesan, efek ----------
 
@@ -374,6 +381,11 @@ public class Game : IGameServices
 
     public void ShakeCamera(float strength, float seconds) => Camera.Shake(strength, seconds);
 
+    private float _freezeSeconds;
+
+    /// <summary>Bekukan dunia sebentar (hit-stop). Gambar tetap jalan, hanya Update yang berhenti.</summary>
+    public void Freeze(float seconds) => _freezeSeconds = Math.Max(_freezeSeconds, seconds);
+
     public void PlaySound(string name) => Sounds.PlayVaried(name);
 
     public void PassTime(int minutes) => Time.AddMinutes(minutes);
@@ -401,7 +413,7 @@ public class Game : IGameServices
     /// <summary>Cari benda di depan pemain yang bisa diperiksa, dan tile sasaran alat.</summary>
     private void UpdatePrompt(float deltaSeconds)
     {
-        Point facing = Player.FacingTile;
+        Point facing = Player.TargetTile;
         IInteractable? target = CurrentLocation.GetInteractableAt(facing);
         if (target != null && !target.CanInteract(Player))
             target = null;
@@ -582,7 +594,11 @@ public class Game : IGameServices
         if (Input.WasPressed(Keys.F3))
             Debug.Toggle();
 
-        _state.Update(deltaSeconds);   // polimorfisme: bermain, ganti hari, menu, ...
+        // "Hit-stop": dunia membeku sepersekian detik di momen besar (ikan menggigit, tertangkap) biar terasa nendang
+        if (_freezeSeconds > 0)
+            _freezeSeconds -= deltaSeconds;
+        else
+            _state.Update(deltaSeconds);   // polimorfisme: bermain, ganti hari, menu, ...
         Hud.Update(deltaSeconds, Player);
         Camera.UpdateShake(deltaSeconds);
 

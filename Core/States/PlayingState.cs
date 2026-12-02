@@ -3,6 +3,10 @@ namespace FarmGame.Core.States;
 /// <summary>Mode bermain biasa: jalan, pakai alat, periksa, jam berjalan.</summary>
 public class PlayingState : GameState
 {
+    private Point _lastMousePosition;
+    private bool _aimingWithMouse;   // mouse baru digerakkan = sasaran ikut mouse; tombol gerak ditekan = kembali ke keyboard
+    private int _lastHour = -1;      // untuk mode tumbuh cepat (admin)
+
     public PlayingState(Game game) : base(game)
     {
     }
@@ -18,9 +22,16 @@ public class PlayingState : GameState
         InputManager input = Game.Input;
         Player player = Game.Player;
 
-        // 0. Klik kiri di toolbar = pilih slot (klik ini tidak memakai alat)
-        if (input.MouseDownPressed(MouseButtons.Left) && TryClickToolbar(player, input.MousePosition))
+        // 0. Panel admin (F9) dan klik kiri di toolbar / panel = pilih, bukan memakai alat
+        if (Game.Admin.IsAllowed && input.WasPressed(Keys.F9))
+            Game.AdminPanel.Toggle();
+        if (input.MouseDownPressed(MouseButtons.Left)
+            && (Game.AdminPanel.HandleClick(Game, input.MousePosition) || TryClickToolbar(player, input.MousePosition)))
             return;
+        if (Game.CurrentState != this)
+            return;   // tombol admin "Hari Berikutnya" sudah pindah ke layar tidur
+
+        UpdateMouseAim(input, player);
 
         // 1. Pilih slot toolbar (angka 1..= atau roda mouse)
         HandleToolbar(input, player.Inventory);
@@ -58,15 +69,13 @@ public class PlayingState : GameState
             return;
         }
 
-        // 3. Cheat (hanya saat debug F3 tampil)
-        if (Game.Debug.IsVisible)
-            HandleDebugCheats(input);
-
         // 4. Gerak
         player.SetMovementIntent(input.GetMoveVector(), input.IsRunning);
 
-        // 5. Jam berjalan. Kalau sudah 02:00 -> pingsan
-        Game.Time.Update(deltaSeconds);
+        // 5. Jam berjalan (kecuali dihentikan admin). Kalau sudah 02:00 -> pingsan
+        if (!Game.Admin.ClockPaused)
+            Game.Time.Update(deltaSeconds);
+        GrowFastEachHour();
         if (Game.Time.HasPassedOut)
         {
             Game.RequestSleep(SleepReason.PassedOut);
@@ -87,6 +96,46 @@ public class PlayingState : GameState
     {
         Game.DrawWorldAndHud(g);
         Game.Toasts.Draw(g);
+        Game.AdminPanel.Draw(g, Game, Game.Input.MousePosition);
+    }
+
+    /// <summary>
+    /// Mouse menunjuk tile di sekitar pemain (8 tile tetangga) = alat dipakai ke tile itu, dan pemain menoleh ke sana.
+    /// Di luar jangkauan / pakai keyboard = tile depan seperti biasa.
+    /// </summary>
+    private void UpdateMouseAim(InputManager input, Player player)
+    {
+        Point mouse = input.MousePosition;
+        if (mouse != _lastMousePosition)
+            _aimingWithMouse = true;
+        if (input.GetMoveVector() != Vector2.Zero)
+            _aimingWithMouse = false;
+        _lastMousePosition = mouse;
+
+        if (!_aimingWithMouse || mouse.X < 0 || Hud.ToolbarAreaRect(player.Inventory.Capacity).Contains(mouse))
+        {
+            player.AimAt(null);
+            return;
+        }
+
+        Vector2 world = Game.Camera.ScreenToWorld(mouse);
+        Point tile = new(TileMap.WorldToTile(world.X), TileMap.WorldToTile(world.Y));
+        Point standing = player.TilePosition;
+        bool inReach = Math.Abs(tile.X - standing.X) <= 1 && Math.Abs(tile.Y - standing.Y) <= 1 && tile != standing;
+        player.AimAt(inReach ? tile : null);
+    }
+
+    /// <summary>Admin "tumbuh cepat": tiap ganti jam, tanaman yang SUDAH DISIRAM tumbuh 1 hari.</summary>
+    private void GrowFastEachHour()
+    {
+        int hour = Game.Time.TimeOfDay / 60;
+        bool newHour = _lastHour >= 0 && hour != _lastHour;
+        _lastHour = hour;
+        if (!newHour || !Game.Admin.FastGrowth)
+            return;
+
+        foreach (HoeDirt soil in Game.Locations.SelectMany(location => location.Objects.OfType<HoeDirt>()))
+            soil.GrowNow(Game.Date.Season);
     }
 
     /// <summary>
@@ -129,43 +178,5 @@ public class PlayingState : GameState
 
         if (result.Message != null)
             Game.Toasts.Push(result.Message, result.Success);
-    }
-
-    private void HandleDebugCheats(InputManager input)
-    {
-        // F4: +5 semua jenis bibit
-        if (input.WasPressed(Keys.F4))
-        {
-            foreach (CropData crop in Game.Crops.All)
-                Game.Player.Inventory.TryAdd(Game.Items.Create(crop.SeedId), 5);
-            Game.Toasts.Push("Cheat: +5 semua bibit", true);
-        }
-
-        // F5: +500 uang (untuk mencoba toko)
-        if (input.WasPressed(Keys.F5))
-        {
-            Game.Player.Wallet.Earn(500);
-            Game.Toasts.Push("Cheat: +500g", true);
-        }
-
-        // F7: paksa semua tanaman siap panen (untuk mencoba minigame panen)
-        if (input.WasPressed(Keys.F7))
-        {
-            int count = 0;
-            foreach (GameObject obj in Game.CurrentLocation.Objects)
-            {
-                if (obj is HoeDirt { Crop: { } crop } dirt && !crop.IsReady && !crop.IsDead)
-                {
-                    while (!crop.IsReady)
-                        crop.AdvanceDay(true, Game.Date.Season);
-                    count++;
-                }
-            }
-            Game.Toasts.Push($"Cheat: {count} tanaman siap panen", true);
-        }
-
-        // F6: maju 1 jam
-        if (input.WasPressed(Keys.F6))
-            Game.Time.AddMinutes(60);
     }
 }

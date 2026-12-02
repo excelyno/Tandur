@@ -85,6 +85,9 @@ public class InputManager
     public bool UseToolPressed => WasPressed(Keys.C) || _pressedMouse.Contains(MouseButtons.Left);
 
     /// <summary>Periksa / panen / makan: X atau klik kanan.</summary>
+    /// <summary>C atau klik kiri sedang DITAHAN (isi tenaga lempar, gulung senar).</summary>
+    public bool UseToolHeld => IsHeld(Keys.C) || _heldMouse.Contains(MouseButtons.Left);
+
     public bool InteractPressed => WasPressed(Keys.X) || _pressedMouse.Contains(MouseButtons.Right);
 
     /// <summary>Lanjut (layar ringkasan): Enter, Spasi, atau tombol aksi.</summary>

@@ -27,9 +27,19 @@ public class FallingTree : GameObject
     public override RectangleF SpriteBounds => RectangleF.Inflate(_sprite, 48, 16);
     public override int DrawOrder => (int)_pivot.Y + 1;
 
+    // Ditunda sedikit: Windows hanya memutar 1 suara sekaligus, jadi suara tebasan terakhir sempat terdengar dulu.
+    // Puncak "brak" di klip ada di detik ~0,7, pas dengan pohon menyentuh tanah.
+    private const float FallSoundDelaySeconds = 0.12f;
+    private bool _soundPlayed;
+
     public override void Update(float deltaSeconds)
     {
         _time += deltaSeconds;
+        if (!_soundPlayed && _time >= FallSoundDelaySeconds)
+        {
+            _soundPlayed = true;
+            Location?.Services?.PlaySound("tree_fall");
+        }
         if (_time < FallSeconds || Location == null)
             return;
 

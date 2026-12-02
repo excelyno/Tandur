@@ -443,8 +443,9 @@ def put(img, x, y, ch, pal):
     img.putpixel((x, y), C(pal[ch]))
 
 
-def torso_front(img, hand_left, hand_right, back, pal):
-    """Badan + lengan (tampak depan/belakang). hand_* = baris tangan: 21 normal, 22 maju, 20 mundur."""
+def torso_front(img, hand_left, hand_right, back, pal, arms=True):
+    """Badan + lengan (tampak depan/belakang). hand_* = baris tangan: 21 normal, 22 maju, 20 mundur.
+    arms=False: tanpa lengan (pose aksi menggambar lengannya sendiri)."""
     for y in range(15, 22):
         for x in range(4, 12):
             ch = "U" if x == 4 else "t" if x == 11 else "T"
@@ -458,6 +459,8 @@ def torso_front(img, hand_left, hand_right, back, pal):
         put(img, x, 22, "Y" if x in (7, 8) and not back else "W", pal)
     for x in range(4, 12):
         put(img, x, 23, "P", pal)              # pinggul
+    if not arms:
+        return
     for x, inner, hand in ((2, 3, hand_left), (13, 12, hand_right)):
         for y in range(15, hand + 1):
             if y <= 17:
@@ -505,7 +508,8 @@ def torso_side(img, arm, pal):
             put(img, x, y, "U" if x == 5 else "t" if x == 10 else "T", pal)
     for x in range(5, 11):
         put(img, x, 22, "W", pal)
-    grid(SIDE_ARM[arm], pal, img, ox=4, oy=15)
+    if arm:
+        grid(SIDE_ARM[arm], pal, img, ox=4, oy=15)
 
 
 def finish_char(upper, lower, bob):
@@ -579,8 +583,124 @@ NPC_PALETTES = {
 }
 
 
+# ---- Pose aksi pemain (pakai alat, memancing, bersorak) ----
+#
+# Lengan digambar SETELAH kepala, jadi lengan yang diangkat tampil di depan topi/wajah.
+# Titik tangan tiap pose (tempat gagang alat dipegang) dicatat juga di C#: Entities/ActionPose.cs.
+# Kalau mengubah posisi tangan di sini, ubah juga angka di sana.
+
+def raised_arms(top):
+    """Dua lengan lurus ke atas di samping kepala (tampak depan/belakang). top = baris tangan."""
+    rows = []
+    for y in range(top, 16):
+        if y <= 12:
+            rows.append("..Ss........sS.." if y > top + 1 else "..SS........SS..")
+        else:
+            rows.append("..tT........Tt.." if y < 15 else "..UT........TU..")
+    return rows
+
+
+FRONT_ARMS = {   # (baris-baris lengan, baris awal)
+    "raise":  (raised_arms(7), 7),
+    "cheer":  (raised_arms(3), 3),
+    "strike": ([
+        "..UT........TU..",
+        "..tTT......TTt..",
+        "...tSs....sSt...",
+        "....tSs..sSt....",
+        ".....SSssSS.....",
+        ".....sSSSSs.....",
+    ], 15),
+    "hold": ([
+        "..UT........TU..",
+        "..tTT......TTt..",
+        "...tSSs..sSSt...",
+        ".....SSSSSS.....",
+    ], 15),
+}
+
+BACK_FORWARD_ARMS = ([    # tampak belakang, tangan ke depan = tertutup badan
+    "..UT........TU..",
+    "..tT........Tt..",
+    "...t........t...",
+], 15)
+
+SIDE_ACTION_ARMS = {   # menghadap kanan; kiri = cermin
+    "raise": ([
+        "..SS......",
+        "..SS......",
+        "..Ss......",
+        "...Ss.....",
+        "...Ss.....",
+        "...tT.....",
+        "...tUT....",
+        "....tUT...",
+        "....tUT...",
+    ], 7),
+    "strike": ([
+        "....UT........",
+        "....tUT.......",
+        ".....tUTT.....",
+        "......tTSSs...",
+        "........tSSs..",
+        "..........SSS.",
+    ], 15),
+    "hold": ([
+        "....UT........",
+        "....tUTTTT....",
+        ".....tTTSSSs..",
+        "..........SSS.",
+    ], 15),
+    "cheer": ([
+        "........SS",
+        "........SS",
+        "........Ss",
+        "........Ss",
+        "........Ss",
+        "........Ss",
+        "........Ss",
+        "........Ss",
+        "........Ss",
+        ".......sS.",
+        ".......tT.",
+        "......tUT.",
+        "......UT..",
+    ], 3),
+}
+
+ACTION_POSES = ("raise", "strike", "hold", "cheer")
+
+
+def make_action_poses(prefix, pal):
+    """player_down_raise, player_right_strike, ... (16x32, sama seperti frame jalan)."""
+    sheets = {}
+    for name, head, back in (("down", HEAD_FRONT, False), ("up", HEAD_BACK, True)):
+        for pose in ACTION_POSES:
+            upper = new(16, 32)
+            torso_front(upper, 21, 21, back, pal, arms=False)
+            grid(head, pal, upper)
+            rows, top = BACK_FORWARD_ARMS if back and pose in ("strike", "hold") else FRONT_ARMS[pose]
+            grid(rows, pal, upper, oy=top)
+            lower = new(16, 32)
+            legs_front(lower, 28, 28, pal)
+            sheets[f"{prefix}_{name}_{pose}"] = finish_char(upper, lower, False)
+
+    for pose in ACTION_POSES:
+        upper = new(16, 32)
+        torso_side(upper, None, pal)
+        grid(HEAD_SIDE, pal, upper)
+        rows, top = SIDE_ACTION_ARMS[pose]
+        grid(rows, pal, upper, ox=0, oy=top)
+        lower = new(16, 32)
+        grid(SIDE_LEGS["contact_b" if pose == "strike" else "idle"], pal, lower, oy=23)   # menghantam = kuda-kuda
+        img = finish_char(upper, lower, False)
+        sheets[f"{prefix}_right_{pose}"] = img
+        sheets[f"{prefix}_left_{pose}"] = img.transpose(Image.FLIP_LEFT_RIGHT)
+    return sheets
+
+
 def make_player():
-    return make_character("player", CHAR)
+    return {**make_character("player", CHAR), **make_action_poses("player", CHAR)}
 
 
 # --------------------------------------------------------------------------- BANGUNAN & OBJEK
@@ -2025,6 +2145,18 @@ def make_pickaxe():
     return outline(img, INK)
 
 
+def make_held_rod():
+    """Pancing yang dipegang pemain: joran saja, senarnya digambar kode memancing."""
+    img = new(16, 16)
+    px = img.load()
+    for i in range(13):
+        x, y = 1 + i, 14 - i
+        px[x, y] = C("#c9935a") if i > 4 else C("#6e4528")
+    for x, y in ((4, 9), (5, 9), (4, 10), (5, 10)):  # gulungan
+        px[x, y] = C("#9aa2aa")
+    return outline(img, INK)
+
+
 def make_rod():
     img = new(16, 16)
     px = img.load()
@@ -3383,6 +3515,7 @@ def main():
     save(make_axe(), "Items", "tool_axe")
     save(make_pickaxe(), "Items", "tool_pickaxe")
     save(make_rod(), "Items", "tool_fishing_rod")
+    save(make_held_rod(), "Items", "held_fishing_rod")
     save(make_wood(), "Items", "resource_wood")
     save(make_stone_item(), "Items", "resource_stone")
     for fish_id in FISH_STYLE:

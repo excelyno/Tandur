@@ -55,7 +55,8 @@ public class BackpackMenu
         return -1;
     }
 
-    public void Draw(Graphics g, Inventory inventory, int selected, int hover = -1)
+    /// <param name="dragFrom">slot yang sedang diseret (-1 = tidak ada): ikonnya dibuat redup, salinannya ikut mouse.</param>
+    public void Draw(Graphics g, Inventory inventory, int selected, int hover = -1, int dragFrom = -1, Point mouse = default)
     {
         Rectangle panel = PanelRect(inventory.Capacity);
         UiPanel.Draw(g, panel);
@@ -80,7 +81,7 @@ public class BackpackMenu
             g.DrawString(title, _title, ink, titleClip, trim);
 
         // Petunjuk di baris kedua, rata kiri dan di-clip ke dalam panel
-        g.DrawString("B / Esc = tutup  ·  klik atau 1..9 memilih  ·  X = makan/periksa barang", _small, faded,
+        g.DrawString("Seret = susun (bisa ke toolbar)  ·  X = makan  ·  Esc = tutup", _small, faded,
                      new RectangleF(panel.X + 24, panel.Y + 40, panel.Width - 48, 16), trim);
 
         // Slot
@@ -88,7 +89,10 @@ public class BackpackMenu
         {
             bool isSelected = i == selected;
             bool isHovered = i == hover;
+            if (i == dragFrom)
+                _assets.Opacity = 0.3f;
             ItemSlotView.Draw(g, _assets, SlotRect(i, inventory.Capacity), inventory.GetSlot(i), isSelected, isHovered);
+            _assets.Opacity = 1f;
         }
 
         // Info barang terpilih di bawah grid (deskripsi di-clip supaya tidak keluar panel)
@@ -111,5 +115,8 @@ public class BackpackMenu
         {
             g.DrawString("Slot kosong. Klik barang untuk memilihnya.", _small, faded, panel.X + 24, infoY + 6);
         }
+
+        if (inventory.GetSlot(dragFrom) is { } dragged)
+            ItemSlotView.DrawGhost(g, _assets, dragged, mouse, SlotSize);
     }
 }

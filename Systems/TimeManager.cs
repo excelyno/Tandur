@@ -48,7 +48,7 @@ public class TimeManager : IUpdatable
         }
     }
 
-    /// <summary>Majukan jam. Public supaya bisa dipakai cheat debug (F6 = +1 jam).</summary>
+    /// <summary>Majukan jam. Public supaya bisa dipakai panel admin (+1 jam).</summary>
     public void AddMinutes(int minutes)
     {
         TimeOfDay = Math.Min(TimeOfDay + minutes, PassOutMinutes);

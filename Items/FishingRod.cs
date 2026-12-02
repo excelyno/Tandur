@@ -1,23 +1,21 @@
 namespace FarmGame.Items;
 
-/// <summary>Pancing: menghadap air lalu C = lempar kail. Minigame-nya diurus FishingState.</summary>
+/// <summary>
+/// Pancing: tahan C / klik kiri untuk mengisi tenaga lempar, lepas untuk melempar kail.
+/// Semua urutan memancing diurus FishingState, jadi hasil di sini "tertunda" (Defer):
+/// energi baru dibayar saat kail masuk air, daya tahan saat ikan tertangkap.
+/// </summary>
 public class FishingRod : Tool
 {
-    public FishingRod() : base("fishing_rod", "Pancing", "Hadap ke air, lalu lempar kail.", GameConfig.RodDurability)
+    public FishingRod() : base("fishing_rod", "Pancing", "Tahan C untuk mengisi tenaga, lepas untuk melempar kail ke air.", GameConfig.RodDurability)
     {
     }
 
     public override int EnergyCost => 4;
 
-    protected override EffectKind GetUseEffect(ActionContext context) => EffectKind.Splash;
-
     protected override ActionResult ApplyEffect(ActionContext context)
     {
-        Tile? tile = context.Location.Map.GetTile(context.TargetTile.X, context.TargetTile.Y);
-        if (tile == null || tile.Type != TileType.Water)
-            return ActionResult.Fail("Hadap ke air untuk memancing.");
-
-        context.Services.StartFishing(context.TargetTile);
-        return ActionResult.Ok();
+        context.Services.StartFishing();
+        return ActionResult.Defer();
     }
 }

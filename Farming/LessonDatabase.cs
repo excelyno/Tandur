@@ -2,17 +2,16 @@ namespace FarmGame.Farming;
 
 /// <summary>
 /// Kumpulan minigame dari Content/Data/lessons.json. Dibaca SEKALI saat game mulai.
-/// Dicek saat memuat: id ganda, tanaman yang tidak ada, dan tanaman yang punya dua pelajaran.
+/// Dicek saat memuat: id ganda, tanaman/hama yang tidak ada, jenis gerakan salah ketik,
+/// dan tanaman/hama yang punya dua pelajaran.
 /// </summary>
 public class LessonDatabase
 {
     private readonly Dictionary<string, CropLesson> _byCrop = new();
+    private readonly Dictionary<HazardKind, CropLesson> _byPest = new();
     private readonly List<CropLesson> _all = new();
 
     public IReadOnlyList<CropLesson> All => _all;
-
-    /// <summary>Minigame event hama (cropId kosong). Null kalau tidak ada.</summary>
-    public CropLesson? Pest { get; }
 
     public LessonDatabase(string path, CropDatabase crops)
     {
@@ -24,26 +23,31 @@ public class LessonDatabase
                 throw new GameDataException($"{fileName}: ada minigame tanpa id.");
             if (_all.Any(other => other.Id == lesson.Id))
                 throw new GameDataException($"{fileName}: id minigame '{lesson.Id}' ganda.");
+            if (!Enum.TryParse(lesson.Widget, ignoreCase: true, out LessonWidgetKind _))
+                throw new GameDataException($"{fileName}: minigame '{lesson.Id}' memakai widget '{lesson.Widget}' yang tidak dikenal.");
 
             _all.Add(lesson);
 
             if (lesson.IsEvent)
             {
-                if (lesson.Id != "pest_catch")
-                    throw new GameDataException($"{fileName}: event '{lesson.Id}' harus bernama 'pest_catch'.");
-                Pest = lesson;
+                HazardKind pest = lesson.PestKind;
+                if (pest == HazardKind.None)
+                    throw new GameDataException($"{fileName}: minigame hama '{lesson.Id}' harus punya \"pest\" (aphid/snail/crow/mold).");
+                if (!_byPest.TryAdd(pest, lesson))
+                    throw new GameDataException($"{fileName}: hama '{lesson.Pest}' punya lebih dari satu minigame.");
                 continue;
             }
 
             if (!crops.All.Any(crop => crop.Id == lesson.CropId))
                 throw new GameDataException($"{fileName}: minigame '{lesson.Id}' memakai tanaman '{lesson.CropId}' yang tidak ada di crops.json.");
-            if (_byCrop.ContainsKey(lesson.CropId))
+            if (!_byCrop.TryAdd(lesson.CropId, lesson))
                 throw new GameDataException($"{fileName}: tanaman '{lesson.CropId}' punya lebih dari satu minigame.");
-
-            _byCrop[lesson.CropId] = lesson;
         }
     }
 
     /// <summary>Minigame panen untuk tanaman ini, atau null kalau tidak punya (langsung panen biasa).</summary>
     public CropLesson? ForCrop(string cropId) => _byCrop.GetValueOrDefault(cropId);
+
+    /// <summary>Minigame untuk jenis hama ini, atau null (hama langsung hilang).</summary>
+    public CropLesson? ForPest(HazardKind pest) => _byPest.GetValueOrDefault(pest);
 }

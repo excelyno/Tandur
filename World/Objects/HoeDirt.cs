@@ -73,6 +73,7 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         if (HasCrop)
             throw new InvalidOperationException("Sudah ada tanaman.");   // Seed sudah cek duluan
         Crop = crop;
+        _plant.Play(new PopTween(0.5f, 0.4f));   // tunas muncul
     }
 
     /// <summary>Siram. False kalau sudah disiram hari ini.</summary>
@@ -82,17 +83,28 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
             return false;
         IsWatered = true;
         InvalidateSprite();
-        _wiggleTimer = WiggleSeconds;   // MVP 5: tanaman bergoyang senang
+        _plant.Play(new WiggleTween());   // tanaman bergoyang senang
+        _plant.Play(new HopTween(2f));
         return true;
     }
 
-    // MVP 5: tanaman bergoyang sebentar setelah disiram
-    private const float WiggleSeconds = 0.5f;
-    private float _wiggleTimer;
+    // ---------- Animasi tanaman ----------
+
+    /// <summary>Animasi tanaman di petak ini (tumbuh, disiram, dipanen). KOMPOSISI.</summary>
+    private readonly Animator _plant = new();
+
+    /// <summary>Tanaman tumbuh semalam: diputar "pop" saat petak ini pertama kali di-update pagi ini.</summary>
+    private bool _grewOvernight;
 
     public override void Update(float deltaSeconds)
     {
-        _wiggleTimer = Math.Max(0, _wiggleTimer - deltaSeconds);
+        if (_grewOvernight)
+        {
+            _grewOvernight = false;
+            _plant.Play(new PopTween(0.45f, 0.5f));
+            Location?.Services?.SpawnEffect(EffectKind.Sparkle, Center);
+        }
+        _plant.Update(deltaSeconds);
     }
 
     public override void Draw(Graphics g, IAssetProvider assets)
@@ -101,23 +113,29 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         if (Crop == null)
             return;
 
-        RectangleF bounds = SpriteBounds;
-        if (_wiggleTimer > 0)
-        {
-            // condong kiri-kanan dari pangkal batang
-            float angle = MathF.Sin(_wiggleTimer * 30f) * 8f * (_wiggleTimer / WiggleSeconds);
-            GraphicsState state = g.Save();
-            g.TranslateTransform(bounds.X + 8, bounds.Bottom - 2);
-            g.RotateTransform(angle);
-            assets.DrawSprite(g, Crop.SpriteKey, new RectangleF(-8, -bounds.Height + 2, bounds.Width, bounds.Height));
-            g.Restore(state);
-        }
-        else
-        {
-            assets.DrawSprite(g, Crop.SpriteKey, bounds);     // gambar tanaman di atasnya
-        }
+        float seconds = Environment.TickCount64 / 1000f;
+        float windDegrees = Crop.IsDead ? 0f : MathF.Sin(seconds * 1.6f + Tile.X * 0.7f + Tile.Y * 0.3f) * 2.5f;
+        float ripeLift = Crop.IsReady ? (MathF.Sin(seconds * 4f + Tile.X) + 1f) * 0.8f : 0f;   // buah matang naik-turun
+        _plant.Draw(g, assets, Crop.SpriteKey, SpriteBounds, windDegrees, ripeLift);
 
+        if (Crop.IsReady)
+            DrawRipeGlint(g, seconds);
         DrawHazard(g, assets);
+    }
+
+    /// <summary>Kilau kecil berkedip di tanaman matang, supaya anak mudah melihat "ini siap panen".</summary>
+    private void DrawRipeGlint(Graphics g, float seconds)
+    {
+        float cycle = (seconds + Tile.X * 0.37f + Tile.Y * 0.61f) % 2.5f;   // tiap tanaman berkedip di waktu berbeda
+        if (cycle > 0.4f)
+            return;
+
+        float size = MathF.Sin(cycle / 0.4f * MathF.PI) * 3f;
+        RectangleF bounds = SpriteBounds;
+        float x = bounds.X + 11, y = bounds.Y + 6;
+        using Pen glint = new(Color.FromArgb(230, 255, 255, 220), 0.8f);
+        g.DrawLine(glint, x - size, y, x + size, y);
+        g.DrawLine(glint, x, y - size, x, y + size);
     }
 
     /// <summary>Tanda hama: sprite hama kecil di atas tanaman + titik merah kalau hasil sudah berkurang.</summary>
@@ -198,7 +216,7 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         // 1. Hama harus ditangani dulu (event, selalu muncul)
         if (HasHazard)
         {
-            if (services.RunPestLesson(() => ClearHazard(context)))
+            if (services.RunPestLesson(Crop, Hazard, () => ClearHazard(context)))
                 return ActionResult.Defer();
             ClearHazard(context);
             return ActionResult.None();
@@ -207,13 +225,13 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         if (!Crop.IsReady)
             return ActionResult.Fail("Belum siap dipanen.");
 
-        // 2. Panen: minigame sesuai tanaman (sekali saja), lalu hasil masuk tas
+        // 2. Panen: gerakan sesuai tanaman (cabut, potong, petik...), lalu hasil masuk tas
         Item produce = services.Items.Create(Crop.Data.Id);
         int amount = HarvestAmount(services);
         if (amount > 0 && !context.User.Inventory.CanFit(produce, amount))
             return ActionResult.Fail("Tas penuh!");
 
-        if (services.RunHarvestLesson(Crop.Data, () => DoHarvest(context, produce, amount)))
+        if (services.RunHarvestLesson(Crop, () => DoHarvest(context, produce, amount)))
             return ActionResult.Defer();
 
         DoHarvest(context, produce, amount);
@@ -277,9 +295,41 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 
         // Tanaman berbuah ulang tetap hidup; yang sekali panen langsung hilang
         if (Crop.Data.Regrows)
+        {
             Crop.AfterHarvest();
+            _plant.Play(new WiggleTween(14f, 0.6f));
+        }
         else
             Crop = null;
+    }
+
+    // ---------- Dipakai panel admin & pagi hari ----------
+
+    /// <summary>Hama datang ke tanaman ini (kalau tanamannya punya hama dan sudah tumbuh). True kalau berhasil.</summary>
+    public bool TryStartPest()
+    {
+        if (Crop == null || Crop.IsDead || HasHazard || Crop.DaysGrown < 1 || Crop.Data.Hazard == HazardKind.None)
+            return false;
+
+        Hazard = Crop.Data.Hazard;
+        HazardDays = 0;
+        Location?.Services?.Notify(
+            $"Ada {HazardInfo.Name(Hazard)} di ladang! Tekan X di tanaman untuk menanganinya.", false);
+        return true;
+    }
+
+    /// <summary>
+    /// Admin: tumbuh 1 hari SEKARANG, tapi tetap butuh air (pelajarannya sama: tanaman perlu disiram).
+    /// Tanah tetap basah. True kalau tanamannya benar-benar bertambah besar.
+    /// </summary>
+    public bool GrowNow(Season season)
+    {
+        if (Crop == null || Crop.IsDead || Crop.IsReady || !IsWatered)
+            return false;
+
+        Crop.AdvanceDay(true, season);
+        _plant.Play(new PopTween(0.4f, 0.45f));
+        return true;
     }
 
     // ---------- IDayUpdatable: tumbuh tiap pagi ----------
@@ -288,7 +338,9 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     {
         if (Crop != null && !Crop.IsDead)
         {
+            int stageBefore = Crop.Stage;
             Crop.AdvanceDay(IsWatered, newDate.Season);   // tumbuh berdasarkan siraman KEMARIN
+            _grewOvernight = Crop.Stage != stageBefore;
 
             if (HasHazard)
             {
@@ -300,13 +352,9 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
                         $"{HazardInfo.Name(Hazard)} dibiarkan {HazardDays} hari: panen berikutnya berkurang 1 buah.", false);
                 }
             }
-            else if (Crop.DaysGrown >= 1 && Crop.Data.Hazard != HazardKind.None
-                     && Random.Shared.Next(100) < GameConfig.PestChancePercent)
+            else if (Random.Shared.Next(100) < GameConfig.PestChancePercent)
             {
-                Hazard = Crop.Data.Hazard;
-                HazardDays = 0;
-                Location?.Services?.Notify(
-                    $"Ada {HazardInfo.Name(Hazard)} di ladang! Tekan X di tanaman untuk menanganinya.", false);
+                TryStartPest();
             }
         }
 

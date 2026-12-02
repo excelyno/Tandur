@@ -20,6 +20,9 @@ public class FishDatabase
                 throw new GameDataException($"{fileName}: '{fish.Id}' difficulty harus {MinDifficulty}..{MaxDifficulty}.");
             if (fish.Seasons.Count == 0)
                 throw new GameDataException($"{fileName}: '{fish.Id}' belum punya musim.");
+            if (fish.MinSize <= 0 || fish.MaxSize < fish.MinSize)
+                throw new GameDataException($"{fileName}: '{fish.Id}' ukuran harus 0 < minSize <= maxSize.");
+            fish.CreateBehavior();   // gaya salah ketik -> GameDataException sekarang, bukan saat memancing
             if (_fish.Any(other => other.Id == fish.Id))
                 throw new GameDataException($"{fileName}: id ikan '{fish.Id}' ganda.");
 
