@@ -3,6 +3,8 @@
   <PropertyGroup>
     <!-- Sama dengan game (WinForms) supaya bisa memakai kelas-kelas game -->
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Proyek tes juga dijalankan di Linux saat pengembangan. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -1,3 +1,16 @@
+// =====================================================================
+// SUMMARY — Npc.cs
+// Jenis: class, turunan Character + implementasi IInteractable
+// Peran dalam proyek: warga desa yang bisa diajak bicara, diberi hadiah, dan memberi/penyelesai
+//   quest. Berjalan sendiri (wander acak dalam area) TANPA menulis logika gerak — gratis dari
+//   pewarisan Character. Datanya (nama, kalimat, selera hadiah) dari npcs.json lewat NpcData.
+// Ketergantungan: mewarisi Character (Entities/Character.cs); memakai NpcData & QuestMarker
+//   (Social/), IInteractable + ActionContext + ActionResult (Interfaces/), Player.Inventory &
+//   Player.Relationships, QuestLog lewat IGameServices. Dipasang di dunia oleh GameLocation,
+//   dipanggil dari Player.Interact (PlayingState tombol X) dan Renderer (DrawMarker).
+// Materi PBO: inheritance + implementasi interface bersamaan, override Update/SpritePrefix/Draw,
+//   encapsulation, polymorphism (dipanggil seragam lewat interface IInteractable).
+// =====================================================================
 namespace FarmGame.Entities;
 
 /// <summary>
@@ -13,10 +26,16 @@ namespace FarmGame.Entities;
 /// NPC tidak solid, supaya tidak pernah "mengurung" pemain saat berjalan.
 /// </summary>
 public class Npc : Character, IInteractable
+// Turunan Character (gerak + tabrakan + animasi jalan gratis — lihat Entities/Character.cs)
+// SEKALIGUS mengimplementasikan interface IInteractable, sehingga bisa ditemukan oleh
+// Location.GetInteractableAt() dan dipanggil `target.Interact(...)` dari Player.Interact.
+// Berbeda dengan class induk: satu class boleh punya SATU class induk + BANYAK interface.
 {
     private const float WalkSpeed = 24f;
     private const float TalkPauseSeconds = 3f;
 
+    // static + readonly: SATU mesin acak dipakai semua NPC (readonly = tidak bisa diganti lagi
+    // setelah diinisialisasi). Konsep static: milik class, bukan milik objek (lihat Program.cs).
     private static readonly Random Rng = new();
 
     private readonly RectangleF? _wanderArea;   // null = berdiri diam
@@ -28,11 +47,15 @@ public class Npc : Character, IInteractable
     private int _talkCount;
     private float _markerBob;
 
+    // Data JSON warga (nama, kalimat, selera hadiah) — komposisi: Npc "memiliki" NpcData.
     public NpcData Data { get; }
 
     /// <summary>Tanda di atas kepala. Diisi Game setiap frame dari QuestLog.</summary>
     public QuestMarker Marker { get; set; }
 
+    // Konstruktor meneruskan nama ke konstruktor induk lewat `: base(data.Name)` (konsep
+    // pengkaitan konstruktor: lihat Entities/Character.cs). `= null` / `= Direction.Down` =
+    // parameter opsional (boleh tidak diisi saat memanggil).
     public Npc(NpcData data, RectangleF? wanderArea = null, Direction facing = Direction.Down) : base(data.Name)
     {
         Data = data;
@@ -46,6 +69,7 @@ public class Npc : Character, IInteractable
     private string? _emote;
     private float _emoteTimer;
 
+    // override abstract milik Character: tiap NPC punya awalan sprite sendiri, mis. "npc_maria_down_1".
     protected override string SpritePrefix => "npc_" + Data.Id;
 
     /// <summary>Tampilkan emosi sebentar. key = "heart", "happy", "sad", "dots".</summary>
@@ -60,6 +84,8 @@ public class Npc : Character, IInteractable
 
     // ---------- Gerak ----------
 
+    // override virtual Update milik GameObject: perilaku NPC (wander/bicara), berbeda dari
+    // Player (niat gerak) dan Butterfly (terbang acak) — panggilan sama, perilaku beda.
     public override void Update(float deltaSeconds)
     {
         _markerBob += deltaSeconds;
@@ -84,6 +110,8 @@ public class Npc : Character, IInteractable
     }
 
     /// <summary>Sesekali pilih: diam atau jalan ke salah satu dari 4 arah. Keluar area = balik ke tengah.</summary>
+    // AI paling sederhana: _decisionTimer menghitung mundur sampai NPC boleh memilih aksi baru
+    // (pola "timer acak" yang sama dipakai Bird & Butterfly). Menabrak = langsung pilih arah baru.
     private void Wander(RectangleF area, float deltaSeconds)
     {
         _decisionTimer -= deltaSeconds;
@@ -121,6 +149,8 @@ public class Npc : Character, IInteractable
         return new Vector2(0, Math.Sign(diff.Y));
     }
 
+    // Pola sama dengan Character.Move: sumbu dominan menentukan arah. Dipanggil saat mulai
+    // bicara supaya NPC menoleh ke pemain.
     private void FaceTowards(GameObject other)
     {
         Vector2 diff = other.Center - Center;
@@ -170,6 +200,8 @@ public class Npc : Character, IInteractable
     }
 
     public ActionResult Interact(ActionContext context)
+    // `??` (null-coalescing operator): kalau TryQuestOrGift mengembalikan null (tidak ada quest
+    // maupun hadiah yang berlaku), pakai hasil Talk() sebagai gantinya.
     {
         return TryQuestOrGift(context) ?? Talk(context);
     }
@@ -185,6 +217,8 @@ public class Npc : Character, IInteractable
         Player player = context.User;
 
         // 1. Selesaikan quest
+        // QuestLog diakses lewat interface IGameServices (bukan lewat Game langsung) supaya NPC
+        // tidak tergantung pada class Game yang raksasa.
         QuestData? finished = services.Quests.FindQuestToTurnIn(Data.Id, player.Inventory);
         if (finished != null)
             return CompleteQuest(finished, context);
@@ -198,6 +232,8 @@ public class Npc : Character, IInteractable
         }
 
         // 3. Hadiah: hanya makanan & bahan, maksimal sekali sehari
+        // `held is Food || held is Resource` = pattern matching tipe: hadiah hanya diterima untuk
+        // item yang memang kelasnya makanan/bahan.
         Item? held = player.Inventory.SelectedItem;
         if (allowGift && (held is Food || held is Resource) && !player.Relationships.HasGiftedToday(Data.Id))
             return ReceiveGift(held, context);
@@ -266,6 +302,9 @@ public class Npc : Character, IInteractable
         Relationships relationships = context.User.Relationships;
         relationships.RecordTalk(Data.Id);
 
+        // Kalimat harian dipilih dengan (nomor hari + penghitung bicara) % jumlah kalimat:
+        // berganti tiap hari dan berputar tanpa menyimpan indeks. Kalimat khusus (HeartLines)
+        // cuma ikut kalau pertemanan sudah >= 3 hati (Relationships milik Player).
         if (line == null)
         {
             List<string> lines = new(Data.DailyLines);

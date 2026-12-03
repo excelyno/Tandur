@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — Town.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: lokasi Desa Tandur — alun-alun berair mancur, toko bibit
+//   dengan penjual (Bu Sari), rumah-rumah berpintu terkunci, dermaga Raka, lampu,
+//   bangku, warp ke Farm, dan barang liar di padang seberang sungai.
+// Ketergantungan: mewarisi GameLocation; memakai Building/Npc/ShopCounter/Fountain/
+//   Bench/LockedDoor/Sign/LampPost (World/Objects/, Entities/), Shop & NpcDatabase
+//   (Shops/, Data/); warp merujuk Farm.FromTownTile; dibuat oleh Core/Game.cs.
+// Materi PBO: inheritance lokasi, override, komposisi objek & NPC, static readonly
+//   koordinat lintas lokasi, dependency injection parameter constructor.
+// =====================================================================
 namespace FarmGame.World.Locations;
 
 /// <summary>
@@ -7,18 +19,29 @@ namespace FarmGame.World.Locations;
 /// dengan jembatan dan dermaga tempat Raka memancing. Di seberang sungai: padang tempat barang liar tumbuh.
 /// Koordinat bangunan di sini HARUS sama dengan huruf B di town.txt (dicek oleh AddBuilding).
 /// </summary>
+// Pola inheritance sama dengan Farm (konsep induk: World/GameLocation.cs, contoh:
+// World/Locations/Farm.cs): mewarisi semua perilaku lokasi, muat town.txt lewat
+// base(), lalu isi khas desa. Bedanya Town butuh PARAMETER constructor (toko &
+// database NPC) — datanya disiapkan Game lebih dulu lalu "disuntikkan" ke sini
+// (dependency injection sederhana; pola besar: Core/Game.cs).
 public class Town : GameLocation
 {
     public const string LocationName = "Town";
 
+    // Gerbang utara: Town dan Farm SALING merujuk konstanta tile satu sama lain
+    // (di sini Farm.FromTownTile, di Farm.cs Town.FromFarmTile) agar pintu
+    // keluar/masuk selalu berpasangan. Lihat juga World/Warp.cs.
     public static readonly Point ToFarmTile = new(26, 0);     // ujung jalan di tepi atas
     public static readonly Point FromFarmTile = new(26, 1);   // berdiri di sini saat datang dari kebun
 
+    // private static readonly: koordinat internal desa (tidak dirujuk lokasi lain).
     private static readonly Point ShopTile = new(15, 7);          // toko 8x4 tile
     private static readonly Point CounterTile = new(17, 12);      // lapak 4 tile di depan toko
     private static readonly Point ShopkeeperTile = new(18, 11);   // Bu Sari berdiri di antara tile 18 dan 19
     private static readonly Point RakaTile = new(38, 29);         // ujung dermaga
 
+    // Array koordinat + foreach saat constructor = cara ringkas memasang banyak
+    // objek serupa (8 lampu) tanpa menulis 8 baris Add.
     private static readonly Point[] LampTiles =
     {
         new(25, 12), new(27, 12),   // gerbang alun-alun dari utara
@@ -33,9 +56,13 @@ public class Town : GameLocation
     private const int MaxForage = 5;
     private readonly Random _forageRng = new();
 
+    // Parameter toko & database NPC datang dari Game (injeksi dependensi); base()
+    // tetap membaca town.txt seperti lokasi lain.
     public Town(Shop seedShop, NpcDatabase npcs) : base(LocationName, "town.txt")
     {
         // Bangunan dan pintunya
+        // Koordinat WAJIB cocok huruf 'B' di town.txt; AddBuilding (milik induk)
+        // melempar MapFormatException kalau tidak cocok.
         AddBuilding(Building.Shop(ShopTile));
         AddBuilding(Building.BlueHouse(new Point(30, 6)));
         AddBuilding(Building.RedHouse(new Point(41, 7)));
@@ -45,6 +72,8 @@ public class Town : GameLocation
         Add(new LockedDoor(new Point(6, 18), "Rumahnya kosong. Ada tulisan: \"Dijual. Tanya Pak Darto.\""));
 
         // Lapak toko: penjual berdiri di belakang meja; quest-nya lewat meja
+        // npcs.Get("sari") = ambil data NPC (dari JSON via NpcDatabase) lalu dibungkus
+        // objek Npc; penjual & meja toko saling terhubung lewat ShopCounter.
         Npc shopkeeper = CreateShopkeeper(npcs.Get("sari"));
         Add(shopkeeper);
         Add(new ShopCounter(CounterTile, 4, seedShop, shopkeeper));
@@ -82,8 +111,11 @@ public class Town : GameLocation
             SpawnForage();
     }
 
+    // Desa = luar ruangan (mengisi anggota abstract induk).
     public override bool IsOutdoors => true;
 
+    // Sama seperti Farm (World/Locations/Farm.cs): base dulu — semua objek
+    // IDayUpdatable diberi tahu — lalu tumbuhkan forage khas desa.
     public override void OnNewDay(GameDate newDate)
     {
         base.OnNewDay(newDate);
@@ -100,6 +132,7 @@ public class Town : GameLocation
     }
 
     /// <summary>Penjual berdiri di belakang meja, tepat di tengah (antara 2 tile).</summary>
+    // private helper: rakit NPC lalu posisikan tepat di tengah tile (di belakang meja).
     private Npc CreateShopkeeper(NpcData data)
     {
         Npc shopkeeper = new(data);
@@ -109,6 +142,7 @@ public class Town : GameLocation
     }
 
     /// <summary>Warga yang jalan-jalan di alun-alun.</summary>
+    // NPC dengan area jalan (plaza) = warga yang berkeliaran di alun-alun.
     private Npc CreateVillager(NpcData data)
     {
         int size = GameConfig.TileSize;

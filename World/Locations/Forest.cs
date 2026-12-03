@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — Forest.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: lokasi hutan sumber kayu & batu. Petanya TIDAK dari file
+//   .txt, melainkan dibuat prosedural oleh GenerateMap(seed). Pohon & batu pulih
+//   sedikit demi sedikit setiap hari baru.
+// Ketergantungan: mewarisi GameLocation; memakai TileMap, TileType, MapMarker,
+//   GameConfig, Tree/Pine/Rock (World/Objects/); warp merujuk Farm.FromForestTile;
+//   dibuat oleh Core/Game.cs (seed disimpan di save agar peta sama saat dimuat).
+// Materi PBO: inheritance lokasi (constructor versi TileMap jadi), generation
+//   prosedural (Random + seed), override OnNewDay + base call, static helper.
+// =====================================================================
 namespace FarmGame.World.Locations;
 
 /// <summary>
@@ -16,27 +28,51 @@ namespace FarmGame.World.Locations;
 /// (mana yang sudah ditebang, umur tunggul) ikut tersimpan otomatis di save.json.
 /// Seed disimpan juga, jadi bentuk hutan yang sama muncul lagi saat dimuat ulang.
 /// </summary>
+// ---------------------------------------------------------------------------
+// KONSEP UTAMA — peta prosedural (procedural generation)
+// (1) APA: peta dibuat oleh PROGRAM (bukan digambar di file .txt) memakai angka
+//     acak berpola.
+// (2) CARA KERJA: Random(seed) — seed ("benih") adalah bilangan awal; RNG dengan
+//     seed yang sama SELALU menghasilkan urutan acak yang sama (deterministik).
+//     Karena seed ikut disimpan di save.json, bentuk hutan yang sama muncul lagi
+//     saat game dimuat ulang — tunggul/pohon yang tersimpan tetap cocok tanahnya.
+// (3) MENGAPA: hutan "tak habis" butuh peta luas & bervariasi tanpa harus
+//     menggambar puluhan file txt; densitas pohon bisa diatur lewat GameConfig.
+// (4) PENERAPAN: constructor menerima seed -> GenerateMap(seed) merakit
+//     TileType[,] + List<MapMarker> -> langsung new TileMap(...) — lewat constructor
+//     GameLocation versi "peta jadi" (bukan versi nama file). Lihat World/GameLocation.cs.
+// (5) KALAU TANPA SEED: tiap dimuat, hutan berubah total dan data save tidak nyambung.
+// ---------------------------------------------------------------------------
 public class Forest : GameLocation
 {
     public const string LocationName = "Forest";
 
     // Warp
+    // Pintu barat hutan: y = setengah tinggi hutan, cocok dengan jalur yang dibuat
+    // GenerateMap. Konsep warp: World/Warp.cs.
     public static readonly Point ToFarmTile = new(1, GameConfig.ForestHeight / 2);    // di ujung barat, kembali ke kebun
     public static readonly Point FromFarmTile = new(3, GameConfig.ForestHeight / 2);  // berdiri saat datang dari kebun
 
     // Daerah tumbuh baru (menjauh dari pintu masuk supaya jalur tidak tertutup)
+    // Area tempat pohon/batu baru boleh tumbuh; dipinggirkan 8 tile dari tepi agar
+    // pintu masuk & jalur utama tidak tertutup pohon baru.
     private static readonly Rectangle GrowthArea = new(8, 3, GameConfig.ForestWidth - 16, GameConfig.ForestHeight - 6);
 
     private readonly Random _growthRng = new();
 
+    // Beda dengan Farm/Town/FarmHouse: argumen kedua base() adalah TileMap JADI
+    // (hasil GenerateMap), bukan nama file — turunan tetap memakai constructor induk.
     public Forest(int seed) : base(LocationName, GenerateMap(seed))
     {
         AddWarp(ToFarmTile, Farm.LocationName, Farm.FromForestTile);
     }
 
+    // Mengisi anggota abstract induk: hutan = luar ruangan.
     public override bool IsOutdoors => true;
 
     /// <summary>Setiap pagi: hutan pulih — pohon & batu baru tumbuh sampai batas.</summary>
+    // Pola sama dengan Farm (World/Locations/Farm.cs): base dulu — semua objek
+    // IDayUpdatable diberi tahu — lalu regrow khas hutan (pohon & batu baru).
     public override void OnNewDay(GameDate newDate)
     {
         base.OnNewDay(newDate);
@@ -47,6 +83,8 @@ public class Forest : GameLocation
             SpawnRock();
     }
 
+    // Cek batas dulu (ForestMaxTrees), cari tile rumput kosong (method induk
+    // FindFreeGrassTile), lalu 1/3 peluang cemara (Pine), sisanya pohon rindang.
     private void SpawnTree()
     {
         if (Objects.OfType<Tree>().Count() >= GameConfig.ForestMaxTrees)
@@ -198,6 +236,9 @@ public class Forest : GameLocation
     }
 
     /// <summary>Tidak ada hiasan lain di tile ini dan 1 tile di sekitarnya (pohon tidak menumpuk).</summary>
+    // Penolakan sederhana (rejection): tolak titik yang jaraknya kurang dari 2 tile
+    // dari hiasan lain (Math.Abs per sumbu) supaya pohon tidak berhimpit dan
+    // koridor jalan tetap ada.
     private static bool IsSpotFree(List<MapMarker> markers, int x, int y)
     {
         foreach (MapMarker m in markers)
@@ -208,6 +249,9 @@ public class Forest : GameLocation
         return true;
     }
 
+    // Pengocokan berlapis: satu angka 0..99 lalu dipotong menjadi rentang-rentang
+    // (22% semak, 18% batu, 15% ranting, dst.) = cara mudah memberi probabilitas
+    // berbeda per jenis hiasan.
     private static char RandomDecor(Random rng)
     {
         int roll = rng.Next(100);

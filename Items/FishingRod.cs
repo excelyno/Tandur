@@ -1,3 +1,12 @@
+// =====================================================================
+// SUMMARY — FishingRod.cs
+// Jenis: class, turunan Tool (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: pancing — alat paling "tipis": Use() hanya memulai minigame memancing.
+//   Semua urutan sesungguhnya (bayar energi, daya tahan, ikan) diurus FishingState (Core/States).
+// Ketergantungan: mewarisi Tool (Items/Tool.cs); memakai IGameServices.StartFishing() dan
+//   ActionResult.Defer() (Interfaces/). Dipakai Data/ItemRegistry.cs & Core/States/FishingState.cs.
+// Materi PBO: inheritance, override abstract method, kerja sama dengan state pattern via Defer.
+// =====================================================================
 namespace FarmGame.Items;
 
 /// <summary>
@@ -16,6 +25,8 @@ public class FishingRod : Tool
     protected override ActionResult ApplyEffect(ActionContext context)
     {
         context.Services.StartFishing();
+        // Defer() = "aksi ditunda": Tool.Use() melihat result.Deferred lalu TIDAK mengambil energi
+        // dan TIDAK memakai daya tahan sekarang — FishingState yang membayarnya di waktu yang tepat.
         return ActionResult.Defer();
     }
 }

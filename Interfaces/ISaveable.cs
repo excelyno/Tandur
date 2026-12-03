@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — ISaveable.cs
+// Jenis: interface (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: kontrak benda dunia yang berubah selama bermain sehingga wajib ikut
+//   disimpan ke file save. SaveSystem hanya tahu interface ini — tidak tahu pohon, tanah,
+//   atau barang liar satu per satu (teori interface lengkap: lihat Interfaces/ActionContext.cs).
+// Ketergantungan: memakai ObjectSave (Saving/ObjectSave.cs); DIIMPLEMENTASIKAN oleh
+//   BreakableScenery, TreeStump, Forage, HoeDirt (World/Objects/); DIPANGGIL oleh
+//   SaveSystem.cs (simpan: `OfType<ISaveable>().Select(o => o.ToSave())`; muat: buang semua
+//   ISaveable lalu buat ulang lewat SavedObjectFactory).
+// Materi PBO: interface & kontrak, polymorphism via interface, serialisasi (foto kondisi).
+// =====================================================================
 namespace FarmGame.Interfaces;
 
 /// <summary>
@@ -6,5 +18,7 @@ namespace FarmGame.Interfaces;
 /// </summary>
 public interface ISaveable
 {
+    // Mengubah keadaan benda sekarang menjadi objek data sederhana (ObjectSave, Saving/ObjectSave.cs)
+    // yang mudah ditulis ke file save — "foto" kondisi, bukan referensi objek hidup.
     ObjectSave ToSave();
 }

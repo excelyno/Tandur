@@ -1,3 +1,40 @@
+// =====================================================================
+// SUMMARY — HoeDirt.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: JANTUNG SISTEM BERTANI. Satu objek HoeDirt = satu petak tanah yang sudah
+//   dicangkul. Ia menyimpan tanaman (Crop), catatan air (IsWatered), dan hama, lalu menjalankan
+//   siklus harinya: dicangkul → disiram → ditanami → tumbuh semalam (kalau KEMARIN disiram) →
+//   panen (dengan minigame) → tanah kosong lagi.
+// INTERFACE YANG DIIMPLEMENTASIKAN (teori interface lengkap: lihat Interfaces/ActionContext.cs):
+//   - IInteractable → bisa diperiksa dengan X: panen, tangkap hama, atau bersihkan tanaman mati
+//     (dijalankan GameLocation/Player saat pemain membidik tile ini).
+//   - IDayUpdatable → punya OnNewDay(GameDate): dipanggil GameLocation.OnNewDay yang dipicu
+//     Game.EndDay (Core/Game.cs, baris ~661) setiap pemain tidur — di sinilah tanaman tumbuh.
+//   - ISaveable → ToSave(): kondisi petak (basah, tanaman, hama) ikut disimpan ke file save;
+//     saat load, SavedObjectFactory membuat ulang HoeDirt lalu memanggil Restore().
+//   (IInteractable juga dipegang ShippingBin, Door, Bed, Mailbox, Well, dst.; IDayUpdatable juga
+//   dipegang TreeStump. Inheritance-nya: WorldObject → HoeDirt, lihat WorldObject.cs.)
+// HUBUNGAN DENGAN Farming/Crop.cs (KOMPOSISI, has-a): HoeDirt MEMILIKI sebatang Crop di field
+//   `Crop`. Crop (Farming/Crop.cs) mengurus data tanaman: berapa hari sudah tumbuh, apakah siap
+//   panen, sprite per tahap, berbuah ulang atau tidak. Petak tanah dan tanaman adalah benda yang
+//   berbeda — tanaman bisa "muncul" (Plant) dan "hilang" (panen/cabut) tanpa petaknya hilang.
+// SIKLUS HARINYA (buktinya di kode):
+//   1) Cangkul   : Items/Hoe.cs → `location.Add(new HoeDirt(target))` — petak baru lahir, kosong.
+//   2) Siram     : Items/WateringCan.cs → `dirt.Water()` → IsWatered = true (sekali sehari; coba
+//                  lagi = false), nama sprite berubah dry→wet.
+//   3) Tanam     : Items/Seed.cs → `dirt.Plant(new Crop(Data))` → field Crop terisi.
+//   4) Tidur     : Core/Game.EndDay → GameLocation.OnNewDay → OnNewDay() di file ini:
+//                  Crop.AdvanceDay(IsWatered, season) — pertumbuhan memakai siraman KEMARIN,
+//                  lalu IsWatered dikosongkan lagi (tanah kering), hama punya peluang datang.
+//   5) Panen     : Interact() → minigame sesuai tanaman (services.RunHarvestLesson) → DoHarvest()
+//                  → hasil masuk Inventory; tanaman berbuah ulang (Regrows) tetap hidup.
+// Ketergantungan: memakai Crop (Farming/Crop.cs), Animator + Tween (Animation/), ActionResult &
+//   ActionContext & IGameServices (Interfaces/), HazardInfo, GameConfig; dipakai oleh Items/Hoe,
+//   Items/Seed, Items/WateringCan, Items/Pickaxe, SavedObjectFactory, AdminCommand.
+// Materi PBO: komposisi (has-a), nullable reference, private set + encapsulation, exception vs
+//   Try-pattern, polymorphism via interface, virtual/override, caching (sprite), bitmask,
+//   LINQ GroupBy (di ShippingBin), Random.Shared, delegasi callback (minigame).
+// =====================================================================
 namespace FarmGame.World.Objects;
 
 /// <summary>
@@ -11,7 +48,21 @@ namespace FarmGame.World.Objects;
 /// </summary>
 public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 {
+    // --- KONSEP: KOMPOSISI (HAS-A) + PRIVATE SET (encapsulation) ---
+    // (1) Komposisi: "HoeDirt HAS-A Crop" — sebuah objek memegang objek lain sebagai bagian dirinya.
+    //     Dipilih BUKAN inheritance ("HoeDirt adalah Crop"? salah), karena tanaman sifatnya lepas-
+//     pasang: bisa ditanam, dipanen, mati, diganti. Inheritance untuk "adalah sesuatu"
+//     (ShippingBin adalah WorldObject); komposisi untuk "memiliki sesuatu". Konsep komposisi
+//     yang sama: Player memiliki Inventory/Wallet/Stamina (Entities/Player.cs).
+// (2) `Crop?` = nullable: sebelum ditanam, petak kosong → Crop bernilai null; compiler memaksa
+//     pemeriksaan `Crop == null` sebelum dipakai (lihat pengecekan di Interact/OnNewDay).
+// (3) `{ get; private set; }` = siapa pun boleh MEMBACA, hanya kelas ini sendiri boleh MENGUBAH.
+//     Perubahan harus lewat method bernama jelas (Plant/Water/Restore), bukan ditabrak dari luar —
+//     inti encapsulation (contoh penuh: Entities/Components/Stamina.cs & Wallet.cs).
     public Crop? Crop { get; private set; }
+
+    // Status air hari ini. Dijadikan true oleh Water() (dipanggil WateringCan), direset oleh
+    // OnNewDay() tiap pagi. Pertumbuhan memakai nilai KEMARIN: lihat OnNewDay di bawah.
     public bool IsWatered { get; private set; }
 
     /// <summary>Hama yang sedang ada di tanaman ini (None = sehat).</summary>
@@ -23,16 +74,25 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     /// <summary>Sudah kena hukuman: panen berikutnya berkurang 1 buah.</summary>
     public bool Penalty { get; private set; }
 
+    // Computed property (properti hitungan — tidak menyimpan data): jawaban dibaca dari Crop/Hazard.
+    // Dipakai tempat lain untuk cek cepat, mis. Items/Pickaxe.cs (`!dirt.HasCrop`).
     public bool HasCrop => Crop != null;
     public bool HasHazard => Hazard != HazardKind.None;
 
+    // Constructor chaining: meneruskan tile ke WorldObject (teori: lihat WorldObject.cs —
+    // protected WorldObject(Point tile) yang mengubah tile menjadi posisi piksel).
     public HoeDirt(Point tile) : base(tile)
     {
     }
 
+    // Menimpa default `true` milik WorldObject: tanah dicangkul JUSTRU boleh diinjak/dilewati.
     public override bool IsSolid => false;   // bisa diinjak
 
     /// <summary>Tanah selalu digambar paling bawah (di bawah pemain), apa pun posisinya.</summary>
+    // Menimpa DrawOrder milik GameObject (`(int)Bounds.Bottom` — painter's algorithm). int.MinValue
+    // = angka sekecil mungkin, jadi tanah PASTI digambar paling awal (paling bawah layar), ditambah
+    // Tile.Y supaya antar-petak tanah sendiri tetap urut ke bawah layar. Tanpa ini, petak tanah
+    // bisa menutupi kaki pemain yang berdiri di atasnya.
     public override int DrawOrder => int.MinValue + Tile.Y;
 
     /// <summary>

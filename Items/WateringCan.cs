@@ -1,3 +1,13 @@
+// =====================================================================
+// SUMMARY — WateringCan.cs
+// Jenis: class, turunan Tool (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: penyiram — dua mode dalam satu alat: menghadap air = isi ulang (gratis),
+//   menghadap bedeng = siram (habiskan air + energi + daya tahan).
+// Ketergantungan: mewarisi Tool (Items/Tool.cs); memakai HoeDirt, IWaterSource (Interfaces/),
+//   Tile/TileType (World/), GameConfig. Dipakai Data/ItemRegistry.cs & SaveSystem (RestoreWater).
+// Materi PBO: inheritance, override property & method (polymorphism bertingkat), komposisi
+//   (isi air punya state sendiri), pattern matching `is not`.
+// =====================================================================
 namespace FarmGame.Items;
 
 /// <summary>
@@ -6,7 +16,9 @@ namespace FarmGame.Items;
 /// </summary>
 public class WateringCan : Tool
 {
+    // Kapasitas diisi langsung saat deklarasi (property initializer) dari GameConfig.
     public int Capacity { get; } = GameConfig.WateringCanCapacity;
+    // State tambahan milik penyiram saja (tidak ada di Tool): sisa air. private set = hanya class ini.
     public int WaterLeft { get; private set; }
 
     public WateringCan() : base("watering_can", "Penyiram", "Menyiram tanaman. Isi ulang di sungai, kolam, atau sumur.", GameConfig.CanDurability)
@@ -17,16 +29,22 @@ public class WateringCan : Tool
     public override int EnergyCost => 2;
 
     /// <summary>Isi ulang = cipratan; siram = tetesan air.</summary>
+    // Ternary satu baris: hasil tergantung mode yang sedang aktif.
     protected override EffectKind GetUseEffect(ActionContext context) =>
         IsFacingWater(context) ? EffectKind.Splash : EffectKind.Water;
 
     /// <summary>Bar biru di toolbar = sisa air.</summary>
+    // Menimpa MeterRatio milik Tool (yang isinya bar daya tahan): inilah polymorphism —
+    // panggilan `item.MeterRatio` di UI otomatis menampilkan bar AIR untuk penyiram.
     public override float? MeterRatio => (float)WaterLeft / Capacity;
 
     /// <summary>Mengisi ulang air tidak memakan daya tahan; hanya menyiram yang memakai.</summary>
+    // "Lubang" virtual ShouldSpendDurability dari Tool.Use() — diisi aturan khas penyiram.
     protected override bool ShouldSpendDurability(ActionContext context) => !IsFacingWater(context);
 
     /// <summary>Mengisi air di kolam tidak memakai energi.</summary>
+    // Menimpa GetEnergyCost: template Tool.Use() tetap memanggil method yang sama,
+    // tapi biayanya sekarang dinamis (0 saat isi ulang). Itu tujuan pattern-nya.
     protected override int GetEnergyCost(ActionContext context)
     {
         if (IsFacingWater(context))
@@ -34,6 +52,8 @@ public class WateringCan : Tool
         return EnergyCost;
     }
 
+    // "Lubang" ApplyEffect dari Tool.Use(): semua urutan cek sudah diurus induk, di sini
+    // dua cabang perilaku: mode isi ulang vs mode menyiram.
     protected override ActionResult ApplyEffect(ActionContext context)
     {
         // Menghadap air: isi ulang
@@ -47,6 +67,8 @@ public class WateringCan : Tool
         }
 
         // Menghadap tanah: siram
+        // `is not HoeDirt dirt` = pattern matching terbalik: kalau objeknya BUKAN bedeng, gagal;
+        // kalau iya, variabel `dirt` siap dipakai di bawah tanpa cast manual.
         if (context.Location.GetObjectAt(context.TargetTile) is not HoeDirt dirt)
             return ActionResult.Fail("Tidak ada yang perlu disiram di sini.");
 
@@ -73,6 +95,8 @@ public class WateringCan : Tool
     public void RestoreWater(int amount) => WaterLeft = Math.Clamp(amount, 0, Capacity);
 
     /// <summary>Air di depan: tile air, atau sumur / air mancur (MVP 5).</summary>
+    // Cek dua sumber air: objek yang mengimplementasikan IWaterSource (sumur — interface,
+    // lihat Interfaces/IWaterSource.cs) ATAU tile bertipe Water di peta.
     private bool IsFacingWater(ActionContext context)
     {
         if (context.Location.GetObjectAt(context.TargetTile) is IWaterSource)

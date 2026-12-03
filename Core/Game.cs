@@ -1,3 +1,20 @@
+// =====================================================================
+// SUMMARY — Game.cs
+// Jenis: class (implements IGameServices) (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: JANTUNG game — membuat & memiliki hampir semua objek utama (pemain, lokasi, waktu,
+//   database, semua menu), lalu menyalurkan Update/Draw tiap frame ke state yang sedang aktif (State pattern).
+//   Juga titik pendaftaran "dunia baru vs lanjutkan save" dan tempat tidur/ganti hari diproses.
+// Ketergantungan: memakai Renderer, Camera, InputManager, TimeManager, CropDatabase/FishDatabase/ItemRegistry/
+//   NpcDatabase, Player, Farm/Town/FarmHouse/Forest (GameLocation), semua menu UI, SaveSystem, dan semua state
+//   di Core/States/; dipakai oleh UI/GameForm.cs (pemilik Game: memanggil Update/Draw & mengisi Input), oleh
+//   semua state, dan oleh objek dunia lewat interface IGameServices (Interfaces/IGameServices.cs).
+// Materi PBO: komposisi (has-a) object-graph & dependency inversion / service locator via interface —
+//   DUA konsep utama file ini (dijelaskan penuh di bawah); ditambah State pattern (penuh di
+//   Core/States/GameState.cs), polymorphism, encapsulation, koleksi Dictionary/List, try/catch.
+// Materi kuliah (referensi): 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation;
+//   7 Abstract Class, Interface, dan Class Library; 11 Model, View, Controller
+// =====================================================================
+
 namespace FarmGame.Core;
 
 /// <summary>
@@ -6,15 +23,53 @@ namespace FarmGame.Core;
 /// "buat item", "tanggal hari ini", "tidur" tanpa mengenal kelas Game.
 /// MVP 5: dunia bisa dibuat ulang (Main Baru / Lanjutkan dari simpanan), layar judul, widget umpan balik.
 /// </summary>
+// [MATERI 6 — Association, Composition, dan Aggregation] Game MEMILIKI Player, lokasi, waktu, database, dan menu (has-a).
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] `: IGameServices` = Game menandatangani kontrak interface untuk objek dunia.
+// [MATERI 11 — Model, View, Controller] Game berperan sebagai Controller: mengatur Model (entity/data) dan meminta View menggambar.
 public class Game : IGameServices
+// ^^ ": IGameServices" = Game mengimplementasikan interface IGameServices (kontraknya ada di
+// Interfaces/IGameServices.cs — daftar layanan yang boleh dipakai objek dunia).
+//
+// KONSEP UTAMA 1 — KOMPOSISI OBJECT-GRAPH:
+//   Komposisi = hubungan "memiliki" (has-a): sebuah objek dibangun dari objek lain yang ia simpan sebagai
+//   field/property. Game hampir tidak punya "bentuk" sendiri; ia mengoleksi hampir semua objek utama proyek:
+//   Player, kebun/desa/rumah/hutan, kamera, input, waktu, semua database, semua menu, surat, quest, partikel
+//   (lihat daftar property di bawah). Semua itu membentuk satu graf objek (object-graph) yang berakar di Game:
+//   Game -> Player -> Inventory/Stamina/Wallet/..., Game -> Farm -> TileMap -> Crop/..., dst.
+//   Kenapa dipusatkan di satu kelas? Supaya ada SATU titik masuk yang jelas: state dan sistem lain cukup
+//   memanggil Game.Player, Game.Camera, Game.Time, dsb. Tanpa pemusatan ini, tiap sistem harus membuat atau
+//   mencari sendiri objek-objek yang ia butuhkan — mudah dobel dibuat, kacau, dan sulit diuji.
+//
+// KONSEP UTAMA 2 — DEPENDENCY INVERSION / SERVICE LOCATOR (via interface IGameServices):
+//   Objek dunia yang kecil (Seed, pintu, kasur, meja toko) butuh layanan global: "tanggal berapa sekarang?",
+//   "buatkan item", "buka toko", "minta tidur". Kalau mereka menyimpan referensi langsung ke kelas Game yang
+//   raksasa ini, semuanya terikat kuat pada Game (kopling tinggi, sulit diganti/diuji).
+//   Solusinya (dependency inversion — "bergantung pada abstraksi, bukan pada kelas konkret"):
+//   1) Interface IGameServices mendefinisikan DAFTAR LAYANAN yang boleh dipakai objek dunia.
+//   2) Game mengimplementasikan interface itu (inilah ": IGameServices").
+//   3) Game "menyuntikkan dirinya" ke objek dunia DALAM BENTUK interface — lihat AddLocation di bawah:
+//      location.Services = this; dari situ semua objek dalam lokasi bisa meminta layanan (service locator:
+//      satu pintu layanan), tanpa pernah tahu bahwa di baliknya ada kelas Game.
+//   Contoh: kasur memanggil services.RequestSleep(), meja toko memanggil services.OpenShop() (ada di
+//   IGameServices). Kalau konsep ini tidak dipakai, Seed/pintu harus menerima kelas Game utuh di mana-mana,
+//   atau data musim/jam di-copy-paste ke setiap objek.
 {
     private readonly Renderer _renderer;
+    // Renderer: komponen yang menggambar peta + objek dunia ke layar (double buffering GDI+ — lihat Rendering/Renderer.cs).
     private readonly Lighting _lighting = new();     // MVP 4
+    // Lighting/Vignette: gelap malam + bingkai gelap di tepi layar (murni efek tampilan).
     private readonly Vignette _vignette = new();     // MVP 4
     private readonly Random _rng = new();
+    // Random: generator angka acak milik Game (mis. waktu & posisi riak ikan di SpawnFishRipples).
+    // [MATERI 4 — Polymorphism] `_state` bertipe abstract GameState, tetapi perilakunya ditentukan objek state konkret (dynamic dispatch).
     private GameState _state;
+    // State yang sedang aktif (State pattern — konsep penuh di Core/States/GameState.cs). Game hanya menyimpan
+    // SATU referensi; mode bermain/toko/dialog/tidur adalah objek GameState berbeda yang saling digantikan
+    // lewat ChangeState(). Semua Update/Draw game diteruskan ke state ini (polymorphism).
 
     // MVP 2: semua lokasi, dicari lewat nama (dipakai Warp)
+    // Dictionary<kunci, nilai>: koleksi "kamus" pasangan nama->objek. Dipilih supaya GetLocation(nama) cepat
+    // (pencarian hash O(1)) — tidak perlu menyisir List satu per satu.
     private readonly Dictionary<string, GameLocation> _locations = new();
 
     // MVP 5: nama lokasi untuk spanduk saat datang
@@ -33,18 +88,34 @@ public class Game : IGameServices
     private float _fpsTimer;
 
     // ---------- Objek utama ----------
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] `{ get; private set; }` = luar hanya bisa membaca; pengubahan dijaga di dalam class.
+    // SEMUA property di bawah = bagian komposisi object-graph: Game MEMILIKI objek-objek ini (has-a).
+    // Pola yang dipakai: `{ get; }` (get-only: luar hanya boleh MEMBACA, tidak bisa mengganti objeknya) dan
+    // `{ get; private set; }` (hanya kode dalam class Game yang boleh mengganti — dipakai saat dunia dibuat ulang).
+    // `= null!` = operator null-forgiving: memberi tahu compiler "saya janji field ini tidak akan null".
+    //   Dipakai untuk objek yang dibuat belakangan di CreateWorld() (Player, lokasi, Quests, Mail, ...) alih-
+    //   alih di constructor. Aman karena constructor selalu memanggil CreateWorld(); kalau ada yang lolos,
+    //   muncul NullReferenceException saat pertama dipakai (bug yang kelihatan, bukan gagal diam-diam).
     public InputManager Input { get; } = new();
+    // Input: catatan keyboard/mouse. DIISI oleh GameForm (event WinForms), DIBACA game saat Update
+    // (konsep event vs polling dijelaskan penuh di Core/InputManager.cs).
     public Camera Camera { get; } = new(GameConfig.ViewWidth, GameConfig.ViewHeight);
+    // Camera: jendela pandangan ke dunia, ukuran 320x192 piksel logis dari GameConfig (lihat Core/Camera.cs).
     public TimeManager Time { get; private set; } = new();
+    // Time: jam & kalender game (konsep tick di Systems/TimeManager.cs). Dibuat ulang tiap dunia baru
+    // (itulah kenapa ada private set).
     public CropDatabase Crops { get; }
     public FishDatabase Fish { get; }
+    // Database (Crops/Fish/Npcs): data dibaca dari file JSON saat game mulai (pola baca file: Data/JsonDataFile.cs).
     public LessonDatabase LessonData { get; }                    // minigame bercocok tanam
     public LessonBook Lessons { get; private set; } = null!;     // bintang pemain (dibuat ulang tiap dunia baru)
     public ItemRegistry Items { get; }
+    // Items: "pabrik" item — Create("hoe") membuat objek item baru dari data; ikut diekspos lewat IGameServices.Items.
     public NpcDatabase Npcs { get; }                             // MVP 4
     public QuestLog Quests { get; private set; } = null!;        // MVP 4 (dibuat ulang tiap dunia baru)
     public MailSystem Mail { get; private set; } = null!;        // MVP 5
     public Player Player { get; private set; } = null!;
+    // Pemain + 4 lokasi (Farm/Town/FarmHouse/Forest): semuanya turunan GameLocation, dimiliki & dicatat oleh Game.
     public Farm Farm { get; private set; } = null!;
     public Town Town { get; private set; } = null!;
     public FarmHouse FarmHouse { get; private set; } = null!;
@@ -98,11 +169,15 @@ public class Game : IGameServices
     /// <summary>Dari IGameServices: jam sekarang (menit sejak 00:00).</summary>
     public int TimeOfDay => Time.TimeOfDay;
 
+    // Konstruktor. IAssetProvider = interface pemasok sprite (diimplementasi SpriteAssets) — dikirim lewat
+    // parameter constructor (dependency injection): Game tidak membuat sendiri sumber gambarnya.
     public Game(IAssetProvider assets)
     {
         Assets = assets;
 
         // 1. Data dari file
+        // Database dibaca dari JSON di folder Content/Data (DataPath di bawah). ItemRegistry dibangun DARI
+        // data Crops+Fish (komposisi antar database), SeedShop diberi Crops & Items.
         Crops = new CropDatabase(DataPath("crops.json"));
         Fish = new FishDatabase(DataPath("fish.json"));
         LessonData = new LessonDatabase(DataPath("lessons.json"), Crops);
@@ -111,6 +186,8 @@ public class Game : IGameServices
         Npcs = new NpcDatabase(DataPath("npcs.json"));
 
         // 2. Tampilan
+        // Renderer diberi kamera dan FUNGSI ChunksFor (method group: method diserahkan sebagai nilai/delegate)
+        // supaya renderer bisa meminta cache tile saat menggambar (lihat Rendering/Renderer.cs).
         _renderer = new Renderer(assets, Camera, ChunksFor);
         Hud = new Hud(assets);
         ShopMenu = new ShopMenu(assets);
@@ -124,15 +201,30 @@ public class Game : IGameServices
         ChangeLocation(Farm, Farm.FrontOfDoorTile);
 
         // 4. MVP 5: mulai dari layar judul
+        // `this` = Game itu sendiri, dikirim ke state sebagai IGameServices. State pertama = TitleState
+        // (menu judul); Enter() dipanggil agar state menyiapkan dirinya (State pattern: Core/States/GameState.cs).
         _state = new TitleState(this);
         _state.Enter();
     }
 
+    // AppContext.BaseDirectory = folder tempat .exe berjalan; Path.Combine menyusun path dengan pemisah yang
+    // benar per OS. static + expression-bodied (=>) = bentuk ringkas method satu baris tanpa isi {}.
     private static string DataPath(string file) => Path.Combine(AppContext.BaseDirectory, GameConfig.DataFolder, file);
 
     // ---------- MVP 5: membuat dunia, main baru, lanjutkan ----------
 
     /// <summary>Buat semua yang berubah selama bermain dari nol: waktu, quest, surat, lokasi, pemain.</summary>
+    // KONSEP UTAMA — DUNIA BARU vs LOAD SAVE (dijelaskan penuh di sini):
+    //   CreateWorld() adalah "pabrik dunia": membuat ulang SEMUA yang berubah selama bermain (waktu, quest,
+    //   surat, buku pelajaran, 4 lokasi, pemain) dari nol. Dua alur memakainya:
+    //   - Main Baru (StartNewGame): CreateWorld() dengan seed acak -> dunia baru yang benar-benar kosong,
+    //     lalu diberi barang awal dari kakek.
+    //   - Lanjutkan (ContinueGame): baca file simpanan (SaveSystem.Read) -> CreateWorld(seedDariSave) -> dunia
+    //     baru yang BENTUKNYA sama dengan saat disimpan (WorldSeed menentukan hutan prosedural) -> baru
+    //     SaveSystem.Apply menimpa isinya dengan data simpanan (posisi pemain, uang, tanaman, ...).
+    //   Jadi "load" TIDAK memulihkan objek-objek lama dari file; ia membuat dunia baru lalu MENGISI ULANG.
+    //   Cara ini jauh lebih sederhana daripada serialisasi seluruh object-graph, dan tetap konsisten.
+    //   int? = nullable int (parameter boleh tidak diisi; null berarti "pakai seed acak").
     private void CreateWorld(int? seed = null)
     {
         Time = new TimeManager();
@@ -141,6 +233,7 @@ public class Game : IGameServices
         Mail = new MailSystem(DataPath("mail.json"));
         Lessons = new LessonBook();
 
+        // ?? = null-coalescing operator: kalau seed null, pakai hasil NewWorldSeed() (acak, dijauhkan dari 0).
         WorldSeed = seed ?? NewWorldSeed();
         _locations.Clear();
         DisposeChunkCaches();   // peta bisa berubah (seed hutan baru): cache tile dari dunia lama tidak boleh dipakai
@@ -153,6 +246,8 @@ public class Game : IGameServices
         AddLocation(FarmHouse);
         AddLocation(Forest);
 
+        // Pemain juga dibuat ulang tiap dunia baru (tidak ada "pindah tangan" antar dunia); SeedShop di-bind
+        // ke pemain yang baru supaya etalase toko mengikuti levelnya.
         Player = new Player("Petani");
         SeedShop.BindPlayer(Player);   // MVP 9: etalase tas menyesuaikan level pemain
         CurrentLocation = FarmHouse;
@@ -164,6 +259,8 @@ public class Game : IGameServices
     }
 
     /// <summary>Main Baru: dunia baru, barang awal, bangun di rumah, lalu surat Kakek.</summary>
+    // Alur Main Baru: dunia baru -> barang awal -> bangun di rumah -> surat kakek masuk kotak pos ->
+    // masuk mode bermain (PlayingState) -> tanda spanduk hari baru tertunda -> dialog perkenalan.
     public void StartNewGame()
     {
         CreateWorld();
@@ -179,11 +276,15 @@ public class Game : IGameServices
     /// <summary>Lanjutkan: dunia baru lalu diisi dari file simpanan. False kalau tidak ada simpanan yang bisa dibaca.</summary>
     public bool ContinueGame()
     {
+        // SaveData? = tipe nullable: Read() bisa mengembalikan null (file tidak ada / rusak) -> return false,
+        // bukan crash. Pemanggil (layar judul) menanggapi dengan tidak membuka save.
         SaveData? data = SaveSystem.Read();
         if (data == null)
             return false;
 
         // Seed 0 = simpanan lama sebelum ada hutan: pakai seed default supaya bentuknya stabil
+        // Ternary (?:): simpanan sangat lama tidak menyimpan seed (nilainya 0) -> pakai seed default supaya
+        // bentuk hutan prosedural tetap stabil, bukan berubah acak tiap dimuat.
         CreateWorld(data.WorldSeed == 0 ? GameConfig.DefaultWorldSeed : data.WorldSeed);
         SaveSystem.Apply(this, data);
         Hud.ResetGold();
@@ -201,6 +302,8 @@ public class Game : IGameServices
             Hud.ShowSaved();
             return true;
         }
+        // try/catch dasar: lihat Program.cs. `when (...)` = exception filter: blok ini HANYA menangkap error
+        // I/O / izin file (disk penuh, file terkunci); error jenis lain tetap naik ke atas, tidak disembunyikan.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Notify("Gagal menyimpan: " + e.Message, false);
@@ -209,6 +312,8 @@ public class Game : IGameServices
     }
 
     /// <summary>Kembali ke layar judul (dari menu jeda).</summary>
+    // Dunia yang sedang dimainkan DIBUANG (CreateWorld() dipanggil ulang untuk latar judul). Aman karena game
+    // tersimpan otomatis setiap tidur (lihat EndDay).
     public void ReturnToTitle()
     {
         CreateWorld();
@@ -248,7 +353,12 @@ public class Game : IGameServices
     }
 
     /// <summary>Ganti mode game (State pattern).</summary>
+    // [MATERI 4 — Polymorphism] Satu tipe `GameState` bisa berisi PlayingState/ShopState/DialogueState; `next.Enter()` memanggil override yang tepat.
     public void ChangeState(GameState next)
+    // Transisi state (State pattern): state lama dipanggil Exit() (membereskan diri), state baru masuk dan
+    // Enter() (menyiapkan diri). SEMUA pergantian mode di game — buka toko, tidur, warp, dialog, minigame,
+    // memancing — pada dasarnya hanya memanggil ChangeState(new XxxState(...)). Konsep lengkapnya:
+    // Core/States/GameState.cs.
     {
         _state.Exit();
         _state = next;
@@ -257,6 +367,9 @@ public class Game : IGameServices
 
     private void AddLocation(GameLocation location)
     {
+        // location.Services = this: INILAH penyuntikan layanan (dependency inversion) yang dibahas di atas —
+        // lokasi dan semua objek di dalamnya menerima Game DALAM BENTUK IGameServices, jadi bisa meminta
+        // layanan global tanpa pernah mengenal kelas Game.
         location.Services = this;   // MVP 5: objek dunia bisa memunculkan efek sendiri
         _locations.Add(location.Name, location);
     }
@@ -291,6 +404,10 @@ public class Game : IGameServices
         return true;
     }
 
+    // ---------- Implementasi IGameServices (dipanggil objek dunia lewat location.Services) ----------
+    // Pola isinya sama terus: bunyikan suara / siapkan data, lalu ChangeState ke mode yang sesuai. Kelas-kelas
+    // kecil dunia (meja toko, kotak kirim, pintu rumah, pancingan) hanya mengenal method-method ini, bukan
+    // kelas Game — itulah manfaat dependency inversion di atas.
     /// <summary>Dari IGameServices: dipanggil meja toko.</summary>
     public void OpenShop(Shop shop) { PlaySound("ui_open"); ChangeState(new ShopState(this, shop)); }
 
@@ -529,6 +646,8 @@ public class Game : IGameServices
     /// jual dulu -> ganti tanggal -> semua lokasi ganti hari -> energi pulih -> pemain bangun di samping kasur
     /// -> surat baru datang -> simpan otomatis (MVP 5).
     /// </summary>
+    // Dipanggil TEPAT sekali oleh DayEndState saat malam diproses (lihat Core/States/DayEndState.cs).
+    // Hasilnya objek DaySummary (Systems/DaySummary.cs) — wadah data yang digambar sebagai layar ringkasan malam.
     public DaySummary EndDay(SleepReason reason)
     {
         GameDate endedDate = Time.Date;
@@ -587,10 +706,17 @@ public class Game : IGameServices
 
     // ---------- Loop ----------
 
+    // GAME LOOP bagian UPDATE. SIAPA YANG MEMANGGIL: UI/GameForm.cs — satu Windows Timer tiap ±15,6 ms
+    // (GameConfig.TimerInterval) memanggil _game.Update(deltaSeconds); deltaSeconds = lama frame terakhir
+    // (dibatasi GameConfig.MaxDeltaSeconds supaya pemain tidak "teleport" saat jendela di-drag).
+    // Urutan dalam satu frame: hitung FPS -> cek tombol debug -> update state aktif (kecuali sedang hit-stop)
+    // -> update HUD -> update getaran kamera -> bersihkan catatan input frame ini (Input.EndFrame).
     public void Update(float deltaSeconds)
     {
         CountFps(deltaSeconds);
 
+        // WasPressed = true HANYA pada frame tempat tombol itu BARU ditekan (bedakan dengan IsHeld = ditahan).
+        // Konsep input event vs polling: Core/InputManager.cs.
         if (Input.WasPressed(Keys.F3))
             Debug.Toggle();
 
@@ -602,9 +728,14 @@ public class Game : IGameServices
         Hud.Update(deltaSeconds, Player);
         Camera.UpdateShake(deltaSeconds);
 
+        // Input.EndFrame(): mengosongkan daftar "baru ditekan" — WAJIB di akhir frame supaya satu tekanan
+        // tidak dihitung sebagai tekanan baru lagi di frame berikutnya (mekanismenya: Core/InputManager.cs).
         Input.EndFrame();
     }
 
+    // GAME LOOP bagian DRAW. SIAPA YANG MEMANGGIL: UI/GameForm.cs pada event Paint (jendela minta digambar
+    // ulang; hasil digambar ke back buffer lalu ditampilkan — double buffering, lihat Rendering/Renderer.cs).
+    // Game hanya menyiapkan transformasi; APA yang digambar ditentukan state aktif (_state.Draw).
     public void Draw(Graphics g)
     {
         // Game digambar di ruang 960x576 (Scale=3); di sini diskalakan ke back buffer
@@ -617,6 +748,8 @@ public class Game : IGameServices
 
     /// <summary>Kamera mengikuti pemain, lalu dibatasi ke tepi map.</summary>
     public void UpdateCamera(float deltaSeconds)
+    // Dipanggil PlayingState tiap frame. Kamera mengikuti pemain dengan lerp lalu dijaga di dalam peta —
+    // konsep transformasi kamera & koordinat world vs layar: Core/Camera.cs.
     {
         Camera.Follow(Player, deltaSeconds);
         Camera.ClampTo(CurrentLocation.Map.PixelWidth, CurrentLocation.Map.PixelHeight);
@@ -632,6 +765,9 @@ public class Game : IGameServices
 
     /// <summary>Gambar dunia, cahaya, info debug (kalau F3), lalu HUD. Dipakai oleh semua state.</summary>
     public void DrawWorldAndHud(Graphics g, bool showToolbar = true)
+    // Urutan lapisan gambar dari bawah ke atas: peta & objek dunia -> gelap malam (lighting) -> overlay di
+    // atas gelap (petunjuk interaksi, teks melayang) -> vignette -> overlay debug (F3) -> HUD/toolbar ->
+    // pelacak quest. Setiap state memanggil method ini (atau DrawWorldOnly) dari Draw()-nya.
     {
         _renderer.Render(g, CurrentLocation, Particles);
         _lighting.Draw(g, Camera, Time.TimeOfDay, CurrentLocation.IsOutdoors, CollectLights());   // MVP 4
