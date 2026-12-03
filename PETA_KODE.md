@@ -19,6 +19,7 @@
   4.  ALUR SATU FRAME
   5.  PEMETAAN SUBBAB KULIAH KE KODE
   6.  DAFTAR SEMUA FILE PER FOLDER
+  7.  WORKFLOW — DARI PROGRAM.CS SAMPAI GAME BERJALAN
 
 
 ================================================================================
@@ -1352,6 +1353,62 @@
       Pilar: Enkapsulasi, Abstract Class & Interface, Class Library
       (JSON/IO/GDI+)
 
+
+
+================================================================================
+  7. WORKFLOW — DARI PROGRAM.CS SAMPAI GAME BERJALAN
+================================================================================
+
+  FASE A — STARTUP (sekali, saat game dibuka)
+
+   1. Program.cs
+        Main() menjalankan Application.Run(new GameForm()) — jendela dibuka.
+   2. UI/GameForm.cs
+        Constructor membuat otak game: new Game(new SpriteAssets()).
+   3. Core/Game.cs
+        Game membangun dunia: Player = new Player("Petani"), 4 lokasi (Farm,
+        Town, FarmHouse, Forest), lalu masuk ke TitleState (layar judul).
+   4. UI/GameForm.cs
+        Pasang Timer 10ms dan event input (KeyDown/KeyUp/Mouse). Semua event
+        DITULISKAN ke Core/InputManager.cs — GameForm hanya mencatat, tidak
+        memutuskan.
+   5. Core/States/TitleState.cs
+        Pemain pilih "Main Baru" -> Game.StartNewGame(): barang awal, bangun di
+        FarmHouse, surat kakek -> ChangeState(new PlayingState).
+
+  FASE B — TIAP TICK TIMER (berulang, sekitar 100x per detik)
+
+   6. UI/GameForm.cs
+        Timer tick -> GameLoop -> Game.Update().
+   7. Core/Game.cs
+        Game meneruskan ke state yang sedang aktif -> PlayingState.Update().
+   8. Core/States/PlayingState.cs
+        MEMBACA InputManager (polling), lalu memutuskan:
+
+          tombol C          -> Player.UseSelectedItem -> Tool.Use (cangkul / penyiram / kapak)
+          tombol X          -> Player.Interact -> objek di tile (IInteractable: panen, kasur, ...)
+          tombol B / Esc    -> ganti state (BackpackState / PauseState)
+          arah + Shift      -> Player.SetMovementIntent(arah, lari) — hanya keinginan,
+                               bukan gerakan langsung (pola intent vs input)
+
+   9. World/GameLocation.cs
+        CurrentLocation.Update -> SEMUA objek di lokasi dipanggil .Update-nya
+        (polimorfisme) -> Player.Update -> Character.Move -> TryMove: tabrakan
+        dicek, posisi & animasi jalan diperbarui.
+   10. Core/Game.cs
+        Time.Update (jam hari jalan), TryWarp (injak ujung jalan -> pindah
+        lokasi lewat WarpState), Camera dan Toasts di-update.
+
+  FASE C — MENGGAMBAR (akhir tiap frame)
+
+   11. UI/GameForm.cs
+        Invalidate() -> OnPaint -> Game.Draw().
+   12. Core/Game.cs + state
+        Dunia digambar berlapis: tile -> objek (diurutkan Y) -> Player ->
+        cahaya/partikel -> HUD.
+   13. UI/GameForm.cs
+        Hasil back buffer ditempel ke jendela (piksel tetap tajam) — lalu
+        kembali ke FASE B, begitu terus sampai game ditutup.
 
 ================================================================================
   Selesai. Rujukan teori panjang selalu ada di file yang disebut (lihat kamus).
