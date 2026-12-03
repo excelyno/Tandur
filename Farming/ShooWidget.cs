@@ -1,9 +1,24 @@
+// =====================================================================
+// SUMMARY — ShooWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "usir burung": burung datang bergantian dari kiri/kanan menuju tanaman.
+//   Klik sebelum sampai = berhasil; kalau sempat mematuk = salah. Menimpa ShowsBasket jadi false
+//   karena tidak ada hasil yang masuk keranjang.
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson, LessonCanvas, Vector2, Random.Shared,
+//   GDI+; dibuat oleh LessonWidget.Create ("Shoo") untuk hama crow; dipakai CropLessonState dan
+//   CropLessonView melalui tipe induk LessonWidget.
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), state machine per burung dengan enum
+//   nested Coming/Pecking/Fleeing (5), komposisi List<Crow> (6), klik mouse (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
 /// Usir burung: burung terbang dari kiri/kanan menuju tanaman pemain. Klik burungnya sebelum sampai.
 /// Burung yang sempat mematuk = salah. Pelajarannya: tanaman perlu dijaga (orang-orangan sawah, jaring).
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `ShooWidget : LessonWidget` — memakai Update/Draw/efek induk.
+// [MATERI 4 — Polymorphism] Dibuat oleh LessonWidget.Create("Shoo") untuk hama crow; dipanggil lewat tipe LessonWidget.
 public class ShooWidget : LessonWidget
 {
     public const float HitRadius = 0.08f;
@@ -22,11 +37,14 @@ public class ShooWidget : LessonWidget
     {
     }
 
+    // [MATERI 6 — Association, Composition, dan Aggregation] KOMPOSISI: ShooWidget memiliki List<Crow>; nested class Crow+CrowState menyimpan state tiap burung.
     public IReadOnlyList<Crow> Crows => _crows;
+    // [MATERI 4 — Polymorphism] `override`: Done, ShowsBasket, Hint disesuaikan — ShooWidget menimpa ShowsBasket jadi false (tidak ada hasil panen).
     public override int Done => _scared;
     public override bool ShowsBasket => false;
     public override string Hint => "Klik burungnya sebelum sampai ke tanaman!";
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() = aturan gerakan ShooWidget: spawn burung, cek klik (TryScare), lalu jalankan state machine tiap burung.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         _spawnTimer -= deltaSeconds;
@@ -110,6 +128,7 @@ public class ShooWidget : LessonWidget
         crow.Velocity = new Vector2(away * 0.9f, -0.7f);
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene: sprite burung + label "!" (GDI+ DrawString lewat canvas.Label) + tangan di pointer.
     protected override void DrawScene(LessonCanvas canvas)
     {
         canvas.Plant(canvas.PlantSprite, 0.66f);

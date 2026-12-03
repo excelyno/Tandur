@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — CutWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "potong tangkai": klik tahan lalu sabet melintasi garis putus-putus;
+//   sabetan kena buah = salah. Kembang kol dipotong di bawah bunga, labu disisakan sedikit tangkai.
+// Ketergantungan: mewarisi Farming/LessonWidget.cs; memakai CropLesson, LessonCanvas, Vector2, GDI+;
+//   dibuat oleh LessonWidget.Create saat lessons.json memilih "Cut"; dijalankan CropLessonState
+//   dan digambar CropLessonView lewat tipe induk LessonWidget.
+// Materi PBO: inheritance + override (3, 4), polymorphism lewat template method induk (4), slot
+//   abstract Play/DrawScene (7), input LessonInput (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 7 Abstract Class, Interface, dan Class Library; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -5,6 +17,8 @@ namespace FarmGame.Farming;
 /// Kembang kol dipotong di bawah bunga; labu disisakan sedikit tangkainya (supaya awet).
 /// Sabetan yang kena buahnya = salah.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `CutWidget : LessonWidget` — pewarisan: CutWidget "adalah" satu jenis LessonWidget, mewarisi Update/Draw/efek dari induk.
+// [MATERI 4 — Polymorphism] Pemanggil (CropLessonState/CropLessonView) memegang tipe LessonWidget, jadi satu panggilan Update/Draw otomatis menjalankan versi CutWidget.
 public class CutWidget : LessonWidget
 {
     private const float TrailSeconds = 0.18f;
@@ -29,10 +43,12 @@ public class CutWidget : LessonWidget
     private float FruitBottom => IsPumpkin ? LessonCanvas.GroundY : LessonCanvas.GroundY - 0.08f;
     private Vector2 FruitCenter => new(StemX, (FruitTop + FruitBottom) / 2f);
 
+    // [MATERI 4 — Polymorphism] `override Done/Hint` mengganti anggota abstract induk: induk memakai nama yang sama, nilainya berbeda per widget (di sini jumlah sabetan).
     public override int Done => _cuts;
 
     public override string Hint => "Tahan klik lalu sabet melintasi garis putus-putus";
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() = slot template method induk. Induk yang memanggil (Update), hanya saat !IsFinished; turunan mengisi aturan gerakannya.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         if (!input.Held)
@@ -51,6 +67,9 @@ public class CutWidget : LessonWidget
         _last = input.Pointer;
 
         // Apakah ruas ini melintasi tangkai (x = StemX)? Di ketinggian berapa?
+        // `a * b > 0` = dua ujung ada di sisi yang SAMA, jadi belum menyentuh garis; `a == b` = sejajar.
+        // `t` = bagian ruas sampai ke tangkai (0..1), lalu `y` = tinggi potongan; dengan itu sabetan
+        // miring tetap dihitung dari titik potong yang tepat, bukan dari posisi pointer saja.
         float a = last.X - StemX, b = input.Pointer.X - StemX;
         if (_strokeCounted || a * b > 0 || a == b)
             return;
@@ -86,6 +105,7 @@ public class CutWidget : LessonWidget
         _trail.RemoveAll(p => p.Age > TrailSeconds);
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene menggambar via GDI+ (Graphics, SolidBrush, Pen, DrawBezier) memakai canvas.At()/Px().
     protected override void DrawScene(LessonCanvas canvas)
     {
         Graphics g = canvas.G;

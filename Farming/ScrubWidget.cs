@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — ScrubWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "gosok pelan sampai bersih": kentang = sibak gundukan tanah di atas
+//   umbi; kutu daun = usap daun dengan spons. Gosokan terlalu cepat (Speed > MaxSpeed) = salah.
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson, LessonCanvas, Tints, Vector2, GDI+;
+//   dibuat oleh LessonWidget.Create ("Scrub") untuk panen kentang maupun hama aphid; dipakai
+//   CropLessonState/CropLessonView lewat tipe induk.
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), enkapsulasi invariant kecepatan (5),
+//   komposisi array Spot + nested class (6), input seret (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -6,6 +18,8 @@ namespace FarmGame.Farming;
 ///   kutu daun = usap daun dengan spons (tanaman pemain apa adanya)
 /// Menggosok terlalu kencang = salah (umbi lecet / daun sobek). Pelajarannya: hati-hati.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `ScrubWidget : LessonWidget` — memakai Update/Draw/efek induk.
+// [MATERI 4 — Polymorphism] Dibuat oleh LessonWidget.Create("Scrub") untuk kentang maupun aphid; dipanggil lewat tipe LessonWidget.
 public class ScrubWidget : LessonWidget
 {
     public const float SpotRadius = 0.085f;
@@ -30,6 +44,7 @@ public class ScrubWidget : LessonWidget
     public bool IsPotato { get; }
     public IReadOnlyList<Spot> Spots => _spots;
 
+    // [MATERI 4 — Polymorphism] `override Done/Needed`: jumlah titik bersih dari kelas ini, dibaca induk lewat nama yang sama.
     public override int Done => _cleared;
     public override int Needed => _spots.Length;
 
@@ -37,6 +52,7 @@ public class ScrubWidget : LessonWidget
         ? "Tahan klik lalu gosok gundukan tanah pelan-pelan"
         : "Tahan klik lalu usap kutu di daun pelan-pelan";
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() = aturan gerakan ScrubWidget. Mengukur kecepatan pointer; > MaxSpeed = AddMistake, <= = kurangi Dirt tiap spot.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         _roughCooldown = Math.Max(0, _roughCooldown - deltaSeconds);
@@ -90,6 +106,7 @@ public class ScrubWidget : LessonWidget
         }
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene: FillEllipse untuk gundukan tanah/bekas gigitan, FillPolygon untuk sekop, FillRectangle untuk spons.
     protected override void DrawScene(LessonCanvas canvas)
     {
         if (IsPotato)

@@ -1,7 +1,20 @@
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
+// =====================================================================
+// SUMMARY — Lighting.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: efek cahaya waktu (fajar/siang/senja/malam) + "peta cahaya" kecil 320x192 yang
+//   dihitung dari sekumpulan Light, diperbesar halus ke layar, lalu dilengkapi bloom pada lampu kuat.
+// Ketergantungan: memakai Light, Camera, GameConfig, IEnumerable<Light> (Core/Game.cs CollectLights dari
+//   ILightSource), Bitmap/LockBits/Marshal/ImageAttributes/PathGradientBrush; dipakai Core/Game.cs lewat
+//   `_lighting.Draw` sebelum overlay & vignette (lihat Game.DrawWorldAndHud).
+// Materi PBO: komposisi (bitmap + array piksel + daftar cahaya), enkapsulasi, cache invalidation,
+//   polymorphism (sumber cahaya lewat interface), kompositing/blending GDI+.
+// Materi kuliah (referensi): 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Rendering;
+// File-scoped namespace FarmGame.Rendering.
 
 /// <summary>
 /// Pencahayaan (MVP 4, menggantikan DayLight):
@@ -12,6 +25,7 @@ namespace FarmGame.Rendering;
 ///   3. Peta itu diperbesar 3x dengan filter halus, jadi cahaya tampak lembut (bukan kotak-kotak).
 ///   4. "Bloom": lingkaran cahaya tipis di atas lampu yang kuat, supaya lampunya terlihat berpendar.
 /// </summary>
+// [MATERI 6 — Association, Composition, dan Aggregation] Komposisi: Lighting MEMILIKI Bitmap, lima array, dan daftar cahaya terakhir — bukan mewarisi Bitmap.
 public class Lighting
 {
     private const int MinDarknessForLights = 40;   // di bawah ini cukup diwarnai rata
@@ -25,6 +39,7 @@ public class Lighting
     private readonly int[] _pixels;
     private readonly float[] _amount, _red, _green, _blue;   // jumlah cahaya + warna per piksel
     private readonly ImageAttributes _smoothEdges = new();
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Semua buffer privat: dunia luar hanya boleh memanggil Draw, tidak mengubah peta cahaya langsung.
     // Cache: hanya rebuild light map kalau waktu berubah atau kamera bergerak > 1px atau cahaya berubah
     private int _lastBuildTime = -1;
     private Vector2 _lastOrigin;
@@ -63,12 +78,17 @@ public class Lighting
         _smoothEdges.SetWrapMode(WrapMode.TileFlipXY);   // cegah garis gelap di tepi saat diperbesar
     }
 
+    // [MATERI 9 — Winform GUI, OOP, dan Event] Dipanggil Core/Game.cs dari alur gambar yang berawal dari event OnPaint Form (UI/GameForm.cs).
+    // [MATERI 10 — Windform Pt 2.] DrawImage dengan HighQualityBilinear membuka peta 320x192 ke layar 960x576 secara halus.
     public void Draw(Graphics g, Camera camera, int timeOfDay, bool outdoors, IEnumerable<Light> lights)
     {
+        // TintAt mencari dua titik waktu terdekat lalu mencampur warnanya (interpolasi linear sederhana).
         Color ambient = TintAt(outdoors ? OutdoorKeys : IndoorKeys, timeOfDay);
+        // Alpha 0 = siang terang: tidak perlu lapisan gelap sama sekali.
         if (ambient.A == 0)
             return;
 
+        // Gelapnya masih sedikit: cukup satu FillRectangle rata, tanpa peta cahaya mahal.
         if (ambient.A < MinDarknessForLights)
         {
             using SolidBrush flat = new(ambient);
@@ -77,6 +97,7 @@ public class Lighting
         }
 
         Vector2 origin = camera.DrawPosition;
+        // [MATERI 4 — Polymorphism] Sumber cahaya datang sebagai IEnumerable<Light> dari ILightSource (LampPost, Fireplace, Building, ParticleSystem).
         List<Light> lightList = lights is List<Light> list ? list : lights.ToList();
 
         // Hanya rebuild light map kalau waktu berubah >= 1 menit (game time) atau cahaya berubah.
@@ -95,12 +116,14 @@ public class Lighting
         }
         if (rebuild)
         {
+            // Cache invalidation: simpan "kunci" (waktu, kamera, daftar cahaya) sebelum membangun ulang.
             _lastBuildTime = timeOfDay;
             _lastOrigin = origin;
             _lastLights = lightList;
             BuildLightMap(ambient, origin, lightList);
         }
 
+        // Simpan mode lama, ubah, lalu kembalikan — jangan biarkan efek ini mengubah Graphics pemanggil.
         InterpolationMode oldMode = g.InterpolationMode;
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         g.DrawImage(_lightMap, new Rectangle(0, 0, GameConfig.ScreenWidth, GameConfig.ScreenHeight),
@@ -111,6 +134,7 @@ public class Lighting
     }
 
     /// <summary>Pendar lembut di sekitar sumber cahaya. Makin gelap malamnya, makin terang pendarnya.</summary>
+    // [MATERI 10 — Windform Pt 2.] Blending GDI+: GraphicsPath + PathGradientBrush menghasilkan lingkaran dengan pusat terang dan tepi transparan.
     private static void DrawBloom(Graphics g, Vector2 origin, List<Light> lights, float darkness)
     {
         int alpha = (int)(BloomMaxAlpha * darkness);
@@ -137,8 +161,10 @@ public class Lighting
         }
     }
 
+    // Dua tahap: (1) akumulasi cahaya per piksel, (2) gabungkan dengan warna udara menjadi ARGB.
     private void BuildLightMap(Color ambient, Vector2 origin, List<Light> lights)
     {
+        // Array.Clear mengosongkan buffer lama; tidak membuat array baru (hemat GC).
         Array.Clear(_amount);
         Array.Clear(_red);
         Array.Clear(_green);
@@ -165,9 +191,11 @@ public class Lighting
                 g = (int)(ambient.G + (_green[i] / total - ambient.G) * amount);
                 b = (int)(ambient.B + (_blue[i] / total - ambient.B) * amount);
             }
+            // Pack ARGB ke satu int: bit-shift menyusun alpha/merah/hijau/biru jadi 32-bit warna.
             _pixels[i] = (alpha << 24) | (r << 16) | (g << 8) | b;
         }
 
+        // LockBits + Marshal.Copy = jalan pintas tulis seluruh piksel Bitmap sekaligus (jauh lebih cepat daripada SetPixel berulang).
         BitmapData data = _lightMap.LockBits(new Rectangle(0, 0, _width, _height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
         Marshal.Copy(_pixels, 0, data.Scan0, _pixels.Length);
         _lightMap.UnlockBits(data);
@@ -180,6 +208,7 @@ public class Lighting
         float radius = light.Radius;
         float radiusSq = radius * radius;
 
+        // Batasi loop ke kotak di sekitar cahaya: di luar radius tidak perlu dihitung (falloff = 0).
         int x0 = Math.Max(0, (int)(cx - radius)), x1 = Math.Min(_width - 1, (int)(cx + radius));
         int y0 = Math.Max(0, (int)(cy - radius)), y1 = Math.Min(_height - 1, (int)(cy + radius));
         if (x0 > x1 || y0 > y1)
@@ -197,6 +226,7 @@ public class Lighting
                     continue;
 
                 float distance = MathF.Sqrt(distSq);
+                // Kuadrat falloff membuat cahaya kuat di tengah dan memudar lembut di pinggir.
                 float falloff = 1f - distance / radius;
                 float strength = falloff * falloff * light.Intensity;   // lembut di pinggir
                 int i = y * _width + x;
@@ -208,6 +238,7 @@ public class Lighting
         }
     }
 
+    // Tuple (int Minutes, Color Tint) = pasangan waktu-warna; `keys[^1]` = elemen terakhir (dari belakang).
     private static Color TintAt((int Minutes, Color Tint)[] keys, int minutes)
     {
         if (minutes <= keys[0].Minutes)

@@ -34,6 +34,7 @@
 // Materi PBO: komposisi (has-a), nullable reference, private set + encapsulation, exception vs
 //   Try-pattern, polymorphism via interface, virtual/override, caching (sprite), bitmask,
 //   LINQ GroupBy (di ShippingBin), Random.Shared, delegasi callback (minigame).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
 // =====================================================================
 namespace FarmGame.World.Objects;
 
@@ -46,6 +47,7 @@ namespace FarmGame.World.Objects;
 ///   - Hama bisa datang tiap pagi. Kalau dibiarkan 2 hari, panen berikutnya berkurang 1 buah.
 ///   - Tanaman berbuah ulang (tomat, kale, jagung, terong) tidak hilang setelah dipanen.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] HoeDirt memasang tiga kontrak sekaligus: IInteractable, IDayUpdatable, ISaveable; pemanggil cukup mengenal interfacenya.
 public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 {
     // --- KONSEP: KOMPOSISI (HAS-A) + PRIVATE SET (encapsulation) ---
@@ -59,10 +61,12 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 // (3) `{ get; private set; }` = siapa pun boleh MEMBACA, hanya kelas ini sendiri boleh MENGUBAH.
 //     Perubahan harus lewat method bernama jelas (Plant/Water/Restore), bukan ditabrak dari luar —
 //     inti encapsulation (contoh penuh: Entities/Components/Stamina.cs & Wallet.cs).
+// [MATERI 6 — Association, Composition, dan Aggregation] `HoeDirt HAS-A Crop`: tanaman adalah bagian dari petak, bukan turunan HoeDirt.
     public Crop? Crop { get; private set; }
 
     // Status air hari ini. Dijadikan true oleh Water() (dipanggil WateringCan), direset oleh
     // OnNewDay() tiap pagi. Pertumbuhan memakai nilai KEMARIN: lihat OnNewDay di bawah.
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] `private set` memaksa perubahan air lewat Water()/OnNewDay(), bukan dari luar.
     public bool IsWatered { get; private set; }
 
     /// <summary>Hama yang sedang ada di tanaman ini (None = sehat).</summary>
@@ -100,6 +104,7 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     /// supaya petak yang bersebelahan tergambar menyambung jadi satu bedeng, bukan kotak-kotak terpisah.
     /// MVP 6: string di-cache; dihitung ulang hanya ketika disiram / tetangga berubah (bukan tiap frame).
     /// </summary>
+    // [MATERI 4 — Polymorphism] `override SpriteKey` mengganti abstract member WorldObject; Renderer memanggil properti yang sama dan otomatis mendapat nama gambar tanah.
     public override string SpriteKey
     {
         get
@@ -110,11 +115,23 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         }
     }
 
+    // --- KONSEP: CACHING (menghemat hitungan dengan menyimpan hasil lama) ---
+    // Property SpriteKey punya nested `get` (full property, bukan expression-bodied): kalau cache
+    // masih kosong (null), hitung dulu lalu SIMPAN di _spriteKey; panggilan berikutnya tinggal
+    // memakai nilai simpanan. `string?` = nullable (bisa null). Kenapa repot? SpriteKey dibaca
+    // Renderer tiap frame (60x per detik), padahal jawabannya hanya berubah saat tanah disiram
+    // atau petak tetangga berubah. Menghitung tiap frame = boros; cache + InvalidateSprite() =
+    // dihitung ulang hanya saat keadaan berubah. Pola umum: mutter "ubah → invalidate cache".
     private string? _spriteKey;
 
     /// <summary>Panggil ini ketika tanah berubah keadaan (disiram, tetangga dicangkul) supaya nama gambar dihitung ulang.</summary>
     public void InvalidateSprite() => _spriteKey = null;
 
+    // --- KONSEP: BITMASK (menyimpan 4 jawaban ya/tidak dalam satu angka) ---
+    // Tiap tetangga dihitung sebagai "pangkat dua": atas=1, kanan=2, bawah=4, kiri=8 (2^0..2^3).
+    // Dijumlahkan: petak yang dikelilingi atas+kiri = 1+8 = 9 → sprite "hoedirt_dry_9" yang tepi
+    // atas-kirinya tersambung. Satu angka 0-15 mewakili 16 kemungkinan kombinasi tetangga, jadi
+    // cukup 16 gambar untuk semua bentuk bedeng. Ini cara klasik mengemas beberapa flag boolean.
     private int NeighborMask()
     {
         int mask = 0;
@@ -125,9 +142,21 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         return mask;
     }
 
+    // PATTERN MATCHING dengan `is`: "tile tetangga berisi objek yang JENISNYA HoeDirt?" — membaca
+    // indeks tile yang dibuat GameLocation (rujukan hubungan: lihat header WorldObject.cs).
+    // `Location?.` = null-conditional: petak yang belum di-Add ke dunia tidak punya Location.
     private bool HasHoeDirtAt(int dx, int dy) =>
         Location?.GetObjectAt(new Point(Tile.X + dx, Tile.Y + dy)) is HoeDirt;
 
+    // --- KONSEP: EXCEPTION UNTUK KESALAHAN PEMAKAIAN (bug programmer) ---
+    // Melempar InvalidOperationException kalau petak sudah bertanam. Perhatikan pembagiannya:
+    // - Keadaan WAJAR yang bisa dialami pemain (tas penuh, penyiram kosong) → return nilai
+    //   (ActionResult.Fail / bool false) — itu "exception vs Try-pattern", lihat
+    //   Entities/Components/Stamina.cs.
+    // - Keadaan yang SEHARUSNYA tidak pernah terjadi kalau pemanggil sopan (Items/Seed.cs sudah
+    //   mengecek `dirt.HasCrop` dulu sebelum Plant) → exception. Pesannya: ada bug, hentikan.
+    // Di sinilah antrean animasi Animator (komposisi has-a, lihat blok "Animasi tanaman" di bawah)
+    // pertama kali dipakai: tunas yang baru ditanam dimainkan PopTween (muncul "pop").
     public void Plant(Crop crop)
     {
         if (HasCrop)
@@ -137,6 +166,9 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     }
 
     /// <summary>Siram. False kalau sudah disiram hari ini.</summary>
+    // Versi Try-pattern dari Plant: return false = "sudah basah, tidak ada yang berubah", tanpa
+    // exception — karena menyiram dua kali adalah keadaan wajib yang harus ditangani dengan baik.
+    // IsWatered memicu InvalidateSprite() (cache gambar kering→basah) dan animasi goyang senang.
     public bool Water()
     {
         if (IsWatered)
@@ -156,6 +188,11 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     /// <summary>Tanaman tumbuh semalam: diputar "pop" saat petak ini pertama kali di-update pagi ini.</summary>
     private bool _grewOvernight;
 
+    // Update ditimpa (default-nya kosong, lihat GameObject.cs): petak tanah punya animasi sendiri.
+    // _grewOvernight = "pesan" dari OnNewDay: "tanamanmu tumbuh semalam". Petak tidak boleh
+    // memainkan animasi TEPAT saat OnNewDay (saat itu sedang proses ganti hari), jadi pesannya
+    // disimpan dulu dan diputar di Update frame pertama hari itu. Pola: simpan perintah → kerjakan
+    // di waktu yang tepat.
     public override void Update(float deltaSeconds)
     {
         if (_grewOvernight)
@@ -167,6 +204,12 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         _plant.Update(deltaSeconds);
     }
 
+    // Menimpa Draw milik WorldObject (`base.Draw` = gambar sprite tanah — kata kunci base memanggil
+    // versi induk dulu, teori: Entities/GameObject.cs). Setelah tanah, gambar tanaman di atasnya.
+    // Gerakan tanaman dihitung dari waktu dunia: Environment.TickCount64 = jam komputer (milidetik),
+    // dibagi 1000 = detik. MathF.Sin = gelombang naik-turun → angin bergoyang pelan (±2,5 derajat)
+    // dengan fase berbeda per petak (Tile.X/Y) supaya tidak semua tanaman goyang serempak. Tanaman
+    // mati tidak digoyang angin; yang matang naik-turun pelan (ripeLift) sebagai tanda siap panen.
     public override void Draw(Graphics g, IAssetProvider assets)
     {
         base.Draw(g, assets);                                 // gambar tanah
@@ -221,6 +264,12 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     }
 
     // ---------- MVP 5: simpan & muat ----------
+    // --- KONSEP: ISaveABLE (teori penuh: Interfaces/ISaveable.cs) ---
+    // ToSave() = "foto kondisi" petak ini jadi objek data polos (ObjectSave): jenis "hoedirt",
+    // tile, id tanaman, plus kamus Data berisi angka-angka status (basah? hama? hari ke berapa?).
+    // File save tidak boleh menyimpan objek hidup (Crop punya animasi, referensi, ...) — hanya
+    // data. Saat load, SavedObjectFactory.cs case "hoedirt" membuat ulang objek lalu memanggil
+    // Restore(...) dengan data yang sama. ToSave dan Restore adalah pasangan simpan ↔ muat.
 
     public ObjectSave ToSave()
     {
@@ -250,9 +299,23 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 
     // ---------- IInteractable: tangkap hama / panen ----------
 
+    // --- KONSEP: POLYMORPHISM VIA INTERFACE (teori lengkap: Interfaces/ActionContext.cs) ---
+    // Tiga method di bawah adalah kontrak IInteractable. GameLocation TIDAK tahu isi petak ini:
+    // saat pemain menekan X di tile berisi benda, ia hanya memanggil
+    // `GetObjectAt(tile) is IInteractable` → CanInteract/InteractLabel/Interact. Benda lain
+    // (ShippingBin, Bed, Sign, ...) menjawab pertanyaan yang sama dengan isi berbeda — satu
+    // panggilan, banyak perilaku. ActionContext (parameter Interact) = paket "siapa pelakunya,
+    // di lokasi mana, akses ke layanan game" (lihat Interfaces/ActionContext.cs).
+
+    // Bisa berinteraksi hanya kalau ada tanaman DAN ada alasan: hama harus ditangkap, siap panen,
+    // atau mati (dibersihkan). Tanaman yang masih tumbuh → CanInteract false → tidak ada prompt X.
     public bool CanInteract(Player player) =>
         Crop != null && (HasHazard || Crop.IsReady || Crop.IsDead);
 
+    // Teks yang muncul di prompt UI. `Crop is { IsDead: true }` = property pattern: "Crop tidak
+    // null DAN IsDead-nya true" dalam satu cek (cara ringkas null-check + cek anggota).
+    // Ternary `Penalty ? ... : ...` = if satu baris. Label juga edukasi: "(hasil -1)" mengingatkan
+    // pemain bahwa mengabaikan hama berakibat.
     public string InteractLabel(Player player)
     {
         if (Crop is { IsDead: true }) return "Bersihkan";
@@ -274,6 +337,13 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
         IGameServices services = context.Services;
 
         // 1. Hama harus ditangani dulu (event, selalu muncul)
+        // --- KONSEP: DELEGASI CALLBACK + DEFER (aksi "ditunda" oleh minigame) ---
+        // `() => ClearHazard(context)` = lambda: fungsi kecil tanpa nama yang DIOPER ke
+        // RunPestLesson sebagai callback — kode yang BARU dijalankan nanti, saat minigame
+        // menang (bukan sekarang). Kalau minigame terbuka, Interact menjawab
+        // ActionResult.Defer() = "jangan tampilkan pesan, aksi sedang berlanjut di layar lain";
+        // hasil akhirnya disampaikan lewat callback tadi. Kalau minigame tidak aktif/instan,
+        // ClearHazard dipanggil langsung. Pola yang sama dipakai RunHarvestLesson di bawah.
         if (HasHazard)
         {
             if (services.RunPestLesson(Crop, Hazard, () => ClearHazard(context)))
@@ -299,6 +369,8 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     }
 
     /// <summary>1 buah + bonus tingkat (Muda ke atas) - 1 kalau hama dibiarkan.</summary>
+    // Hasil panen dihitung dari tiga hal: dasar 1, bonus kalau nilai pelajaran (Grade) tinggi,
+    // minus 1 kalau hama dibiarkan (Penalty). Math.Max(0, ...) menjamin tidak pernah negatif.
     private int HarvestAmount(IGameServices services)
     {
         int bonus = services.Lessons.Grade >= 2 ? 1 : 0;
@@ -354,6 +426,9 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
             return;
 
         // Tanaman berbuah ulang tetap hidup; yang sekali panen langsung hilang
+        // Bagian akhir siklus bertani: `Crop = null` = petak kembali kosong (komposisi: tanaman
+        // dilepas dari petaknya). Yang Regrows (tomat, kale, jagung, terong) dipanggil
+        // Crop.AfterHarvest() (Farming/Crop.cs) — umurnya direset ke tahap berbuah, tidak mati.
         if (Crop.Data.Regrows)
         {
             Crop.AfterHarvest();
@@ -366,6 +441,8 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     // ---------- Dipakai panel admin & pagi hari ----------
 
     /// <summary>Hama datang ke tanaman ini (kalau tanamannya punya hama dan sudah tumbuh). True kalau berhasil.</summary>
+    // Dipanggil acak tiap pagi (OnNewDay) dan oleh panel admin. Syaratnya: tanaman hidup, belum
+    // berhama, sudah tumbuh minimal 1 hari, dan jenis tanaman itu memang punya hama di datanya.
     public bool TryStartPest()
     {
         if (Crop == null || Crop.IsDead || HasHazard || Crop.DaysGrown < 1 || Crop.Data.Hazard == HazardKind.None)
@@ -382,6 +459,8 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
     /// Admin: tumbuh 1 hari SEKARANG, tapi tetap butuh air (pelajarannya sama: tanaman perlu disiram).
     /// Tanah tetap basah. True kalau tanamannya benar-benar bertambah besar.
     /// </summary>
+    // Jalur "cheat" panel admin: memajukan tanaman tanpa menunggu tidur, tetapi aturan air tetap
+    // sama — tanaman hanya tumbuh kalau petak sedang basah. Return false = tidak ada yang berubah.
     public bool GrowNow(Season season)
     {
         if (Crop == null || Crop.IsDead || Crop.IsReady || !IsWatered)
@@ -394,6 +473,12 @@ public class HoeDirt : WorldObject, IInteractable, IDayUpdatable, ISaveable
 
     // ---------- IDayUpdatable: tumbuh tiap pagi ----------
 
+    // --- KONSEP: SIKLUS HARIAN (urutan penting) ---
+    // (1) Tanaman tumbuh memakai IsWatered KEMARIN, bukan status setelah disiram pagi ini.
+    // (2) Hama yang sudah ada bertambah umurnya; hama baru muncul dengan peluang GameConfig.
+    // (3) Baru setelah itu air direset, sehingga pemain harus menyiram lagi untuk besok.
+    // Urutan ini sengaja: kalau air direset lebih dulu, tanaman tidak akan pernah tumbuh.
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] GameLocation memanggil method ini lewat `is IDayUpdatable`, tanpa mengenal kelas HoeDirt.
     public void OnNewDay(GameDate newDate)
     {
         if (Crop != null && !Crop.IsDead)

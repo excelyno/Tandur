@@ -1,3 +1,17 @@
+// =====================================================================
+// SUMMARY — Building.cs
+// Jenis: class Building : GameObject, ILightSource (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: gambar bangunan besar (rumah, toko) sebagai dekorasi. Tabrakan dinding
+//   diurus tile 'B' di file map, jadi Building sendiri tidak solid; pintu dan meja toko adalah
+//   objek terpisah. Building juga menyalakan jendela saat gelap, mengepulkan asap cerobong,
+//   dan menggambar bayangan.
+// Ketergantungan: mewarisi GameObject (Entities/GameObject.cs); memakai TileMap, GameConfig,
+//   Light, EffectKind, IGameServices lewat Location; dipakai World/Locations/Farm.cs &
+//   Town.cs (static factory House/BlueHouse/RedHouse/Shop) dan GameLocation.AddBuilding.
+// Materi PBO: inheritance, interface ILightSource, static factory method, komposisi
+//   (IReadOnlyList jendela), encapsulation, iterator, GDI+ polygon/transform.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.World.Objects;
 
 /// <summary>
@@ -8,11 +22,14 @@ namespace FarmGame.World.Objects;
 /// MVP 5: ukuran sebenarnya (rumah = 7x4 tile + atap 3 tile, 4x tinggi pemain), asap cerobong,
 ///        dan atap tembus pandang kalau pemain berjalan di belakangnya.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] Building : GameObject + ILightSource: bangunan tetap benda dunia biasa, tetapi menambah kemampuan memancarkan cahaya.
 public class Building : GameObject, ILightSource
 {
     private const int ShadowLength = 10;          // piksel logis
     private const float SmokeEverySeconds = 0.45f;
 
+    // Semua data tampilan readonly: setelah bangunan dibuat, bentuknya tidak berubah. Daftar
+    // jendela disimpan sebagai IReadOnlyList supaya kode luar tidak bisa menambah/menghapus jendela.
     private readonly string _spriteKey;
     private readonly int _roofExtraHeight;   // atap menjulang di atas tile bangunan (piksel)
     private readonly IReadOnlyList<Vector2> _windowLights;   // posisi jendela, relatif ke pojok kiri-atas gambar
@@ -37,6 +54,7 @@ public class Building : GameObject, ILightSource
     // ---------- Ukuran gambar bangunan (dari Tools/generate_assets.py) ----------
     // Rumah besar 112 px lebar (7 tile). Jendela: satu di loteng, dua di dinding.
 
+    // [MATERI 2 — Class, Object, Atribute, Method, Namespace] Static factory method: `Building.House(...)` membuat object tanpa `new Building(...)` langsung, dan menyembunyikan angka-angka preset.
     /// <summary>Rumah pemain (kayu, atap hijau). Gambar 112x112.</summary>
     public static Building House(Point topLeft) => new(topLeft, new Size(7, 4), 48, "house",
         new[] { new Vector2(56, 46), new Vector2(25, 83), new Vector2(88, 83) }, new Vector2(87, 2));
@@ -67,6 +85,8 @@ public class Building : GameObject, ILightSource
     public override int DrawOrder => (int)Bounds.Bottom - 1;
 
     /// <summary>Semua tile yang ditutup bangunan (dipakai untuk cek kecocokan dengan map).</summary>
+    // Iterator `yield return`: menghasilkan daftar tile tanpa List; GameLocation.AddBuilding
+    // memakainya untuk memastikan setiap tile memang huruf 'B' di map.
     public IEnumerable<Point> CoveredTiles
     {
         get
@@ -90,6 +110,7 @@ public class Building : GameObject, ILightSource
         Location.Services.SpawnEffect(EffectKind.Smoke, new Vector2(sprite.X + _chimney.Value.X, sprite.Y + _chimney.Value.Y));
     }
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Implementasi ILightSource: setiap jendela menjadi satu `Light`; Core/Game.cs memanggilnya lewat interface saat malam.
     public IEnumerable<Light> GetLights()
     {
         RectangleF sprite = SpriteBounds;
@@ -101,6 +122,7 @@ public class Building : GameObject, ILightSource
     /// Bayangan bangunan: cahaya dari kiri-atas, jadi bayangan jatuh ke kanan dan ke bawah.
     /// Digambar sebelum semua objek, supaya tidak menutupi apa pun.
     /// </summary>
+    // [MATERI 10 — Windform Pt 2.] GDI+ `FillPolygon` menggambar bayangan dari titik-titik; `using` menutup brush tepat setelah dipakai.
     public override void DrawShadow(Graphics g)
     {
         RectangleF b = Bounds;

@@ -1,9 +1,24 @@
+// =====================================================================
+// SUMMARY — TwistWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "putar buah sampai lepas" (tomat): tahan klik di buah lalu putar satu
+//   putaran penuh (MathF.Tau). Putaran terlalu cepat (> MaxSpin rad/detik) = buah pecah. Indikator
+//   cincin kemajuan memerah kalau pemain hampir terlalu cepat.
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson, LessonCanvas, AngleDelta dari induk,
+//   Vector2, GDI+; dibuat oleh LessonWidget.Create ("Twist"); dipakai CropLessonState/CropLessonView
+//   melalui tipe induk LessonWidget.
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), enkapsulasi Fruit & batas kecepatan (5),
+//   komposisi array Fruit + nested class (6), input gerak memutar (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
 /// Putar buah sampai lepas (tomat): tahan klik di buah, lalu putari buahnya satu putaran penuh.
 /// Memutar terlalu cepat = buahnya pecah. Pelajarannya: tomat dipetik dengan diputar pelan, bukan ditarik.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `TwistWidget : LessonWidget` — memakai Update/Draw/efek induk.
+// [MATERI 4 — Polymorphism] Dibuat oleh LessonWidget.Create("Twist"); dipanggil lewat tipe LessonWidget.
 public class TwistWidget : LessonWidget
 {
     public const float GrabRadius = 0.08f;
@@ -32,6 +47,7 @@ public class TwistWidget : LessonWidget
     public override int Needed => Math.Min(_fruits.Length, Math.Max(1, Lesson.Count));
     public override string Hint => "Tahan klik di tomat, lalu putari pelan-pelan satu putaran";
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() = aturan gerakan TwistWidget: sudut pointer (Atan2) dikumpulkan jadi Turned; batas MaxSpin menjaga agar diputar pelan.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         if (_grabbed < 0)
@@ -84,6 +100,7 @@ public class TwistWidget : LessonWidget
         }
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene: DrawLine tangkai, sprite buah berputar, DrawArc cincin kemajuan (draw order = layer).
     protected override void DrawScene(LessonCanvas canvas)
     {
         canvas.Plant("crop_tomato_3", 0.66f);

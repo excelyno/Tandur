@@ -1,3 +1,18 @@
+// =====================================================================
+// SUMMARY — ShippingBinState.cs
+// Jenis: class, subclass dari GameState (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: menu kotak kirim: pindahkan barang antara tas (kiri) dan kotak (kanan) dengan drag &
+//   drop mouse atau keyboard (WASD pilih, Q/E ganti panel, C pindah, Shift = semua). ATURAN DESAIN penting:
+//   barang yang masuk kotak BELUM terjual — uang baru diterima saat tidur (Game.EndDay di Core/Game.cs).
+// Ketergantungan: mewarisi GameState (Core/States/GameState.cs). Memakai Game (Input, Notify, Toasts,
+//   ShippingBinMenu, ChangeState), ShippingBin (World/Objects/ShippingBin.cs — Accepts, Contents),
+//   Inventory/ItemContainer/ItemStack (sistem item), private nested class DragState. Dipakai oleh:
+//   Game.OpenShippingBin() (Core/Game.cs) — dipanggil ShippingBin.cs lewat IGameServices. Keluar:
+//   Esc/X → Close() → PlayingState.
+// Materi PBO: inheritance + override, komposisi, NESTED PRIVATE CLASS (DragState) + sealed, nullable tuple
+//   `(bool,int)?`, invariant "barang tidak pernah hilang" (ReturnDrag/ReturnStack), static method.
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Core.States;
 
 /// <summary>
@@ -9,8 +24,13 @@ namespace FarmGame.Core.States;
 ///
 /// Aturan penting: barang hanya MASUK kotak, tidak langsung terjual. Penjualan terjadi saat tidur.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] ShippingBinState : GameState — kotak kirim adalah mode sementara; Game hanya mengenal tipe GameState.
+// [MATERI 11 — Model, View, Controller] ShippingBinState = Controller: memindahkan item antar container (Model), ShippingBinMenu menggambar dua panel (View).
 public class ShippingBinState : GameState
 {
+    // _bin = kotak yang dibuka (objek dunia), _bag = tas pemain. Keduanya referensi, bukan salinan.
+    // _focusBin = panel mana yang dipakai keyboard; _selected = indeks slot di panel fokus.
+    // _hover = slot di bawah mouse (null = di luar grid); _drag = barang yang sedang dipegang mouse.
     private readonly ShippingBin _bin;
     private readonly Inventory _bag;
 
@@ -19,18 +39,28 @@ public class ShippingBinState : GameState
     private (bool InBin, int Index)? _hover; // slot di bawah mouse
     private DragState? _drag;               // barang yang sedang dipegang mouse
 
+    // Konstruktor menyimpan kotak dan tas. _bag diambil dari Game.Player.Inventory supaya state
+    // tidak perlu mencari pemain berulang kali. Tidak ada validasi di sini: pemanggil (Game) sudah
+    // memastikan kotak berasal dari dunia yang aktif.
     public ShippingBinState(Game game, ShippingBin bin) : base(game)
     {
         _bin = bin;
         _bag = game.Player.Inventory;
     }
 
+    // Dipanggil sekali oleh Game.ChangeState(new ShippingBinState(this, bin)) di Game.OpenShippingBin.
+    // Jam di-Pause + pemain dihentikan; dunia di belakang hanya latar.
     public override void Enter()
     {
         Game.Time.Pause();
         Game.Player.SetMovementIntent(Vector2.Zero, false);
     }
+    // Exit() tidak di-override: tidak ada sumber daya yang perlu ditutup; Enter() state tujuan
+    // (PlayingState) yang menyalakan lagi jam dan mengembalikan kendali pemain.
 
+    // Update tiap frame: toast → posisi hover → cek tutup → mouse → keyboard.
+    // Esc/X menutup; kalau ada barang yang sedang diseret, ReturnDrag() mengembalikannya ke slot asal
+    // LEBIH DULU — mencegah barang "hilang" karena state dibuang saat masih di tangan mouse.
     public override void Update(float deltaSeconds)
     {
         InputManager input = Game.Input;
@@ -49,6 +79,8 @@ public class ShippingBinState : GameState
         HandleKeyboard(input);
     }
 
+    // Gambar dunia + HUD tanpa toolbar (dua panel menutupi bawah layar), lalu panel kotak kirim
+    // dan toast. _drag?.Stack = null-safe: Stack hanya dikirim kalau ada barang yang diseret.
     public override void Draw(Graphics g)
     {
         Game.DrawWorldAndHud(g, showToolbar: false);
@@ -56,14 +88,19 @@ public class ShippingBinState : GameState
         Game.Toasts.Draw(g);
     }
 
+    // Satu-satunya pintu keluar: suara tutup + kembali ke mode bermain (PlayingState menyalakan jam).
     private void Close() { Game.PlaySound("ui_close"); Game.ChangeState(new PlayingState(Game)); }
 
     // ---------- Mouse ----------
 
+    // Mouse punya dua keadaan: TIDAK menyeret (klik kiri = mulai seret, klik kanan = pindah semua)
+    // dan SEDANG menyeret (lepas tombol kiri = jatuhkan). Selama menyeret, klik baru diabaikan.
     private void HandleMouse(InputManager input)
     {
         if (_drag == null)
         {
+            // `_hover is { } hit` = pattern matching untuk nullable tuple: true hanya kalau _hover
+            // punya nilai; `hit` adalah salinan nilainya. Shift + klik kiri = pindah semua.
             if (input.MouseDownPressed(MouseButtons.Left) && _hover is { } hit)
             {
                 if (input.IsRunning)
@@ -82,6 +119,9 @@ public class ShippingBinState : GameState
         }
     }
 
+    // Mulai seret: AMBIL tumpukan dari slot asal (TakeSlot) lalu simpan di DragState. Kalau slot kosong
+    // (null), tidak ada yang diseret. Barang kini "di tangan" — bukan di tas/kotak — sampai DropAt
+    // menaruhnya kembali. _focusBin/_selected ikut dipindah agar keyboard sinkron dengan mouse.
     private void BeginDrag((bool InBin, int Index) slot)
     {
         ItemContainer from = Container(slot.InBin);
@@ -95,6 +135,8 @@ public class ShippingBinState : GameState
     }
 
     /// <summary>Lepas barang di slot tujuan: kosong = taruh, sejenis = gabung, beda = tukar.</summary>
+    // Semua cabang berakhir dengan barang kembali ke salah satu container — tidak ada cabang yang
+    // membuang ItemStack. Itulah invariant "barang tidak bisa hilang" di mode ini.
     private void DropAt((bool InBin, int Index)? target)
     {
         DragState drag = _drag!;
@@ -106,6 +148,7 @@ public class ShippingBinState : GameState
         }
 
         var (inBin, index) = target.Value;
+        // Kotak hanya menerima barang yang bisa dijual; kalau tidak, barang kembali ke asal + pesan.
         if (inBin && !_bin.Accepts(drag.Stack.Item))
         {
             Game.Notify($"{drag.Stack.Item.Name} tidak bisa dijual.", false);
@@ -123,6 +166,7 @@ public class ShippingBinState : GameState
         string place = inBin ? "kotak" : "tas";
         ItemStack? existing = dest.GetSlot(index);
 
+        // Tujuan kosong: taruh utuh.
         if (existing == null)
         {
             dest.SetSlot(index, drag.Stack);
@@ -131,6 +175,8 @@ public class ShippingBinState : GameState
             return;
         }
 
+        // Tujuan berisi barang SEJENIS: gabungkan. Add mengembalikan sisa yang tidak muat;
+        // sisa itu dikembalikan ke slot asal supaya tidak hilang.
         if (existing.Item.IsSameKind(drag.Stack.Item))
         {
             int left = existing.Add(drag.Stack.Quantity);
@@ -149,6 +195,8 @@ public class ShippingBinState : GameState
         ReturnStack(drag.Source, drag.SourceIndex, existing);
     }
 
+    // Pindah SELURUH tumpukan tanpa menyeret: dari kotak ke tas atau sebaliknya. int.MaxValue =
+    // "sebanyak mungkin"; MoveBetween akan memotongnya sesuai isi tumpukan.
     private void QuickMove((bool InBin, int Index) slot)
     {
         if (slot.InBin)
@@ -159,6 +207,9 @@ public class ShippingBinState : GameState
 
     // ---------- Keyboard ----------
 
+    // Keyboard hanya aktif kalau mouse TIDAK sedang menyeret (barang di tangan harus diselesaikan
+    // dulu). Q/E = pindah fokus panel; WASD/panah = navigasi grid dengan modulo agar berputar;
+    // C/Enter/Space = pindah 1 slot, Shift = pindah semua.
     private void HandleKeyboard(InputManager input)
     {
         if (_drag != null)
@@ -171,6 +222,7 @@ public class ShippingBinState : GameState
             return;
         }
 
+        // Jumlah slot mengikuti panel yang fokus; cols = jumlah kolom grid untuk gerak atas/bawah.
         int count = _focusBin ? _bin.Contents.Capacity : _bag.Capacity;
         int cols = ShippingBinMenu.Columns;
 
@@ -196,9 +248,12 @@ public class ShippingBinState : GameState
 
     // ---------- Aturan pindah barang ----------
 
+    // [MATERI 4 — Polymorphism] Method ini menerima `ItemContainer` (kelas dasar); argumennya bisa Inventory (turunan) atau isi kotak. Method yang sama bekerja untuk keduanya.
     private ItemContainer Container(bool inBin) => inBin ? _bin.Contents : _bag;
 
     /// <summary>Pindah sebagian/seluruh tumpukan. Sisa yang tidak muat tetap di tempat asal.</summary>
+    // Alur aman: ambil dulu (TakeFrom) → coba taruh (TryAdd) → sisa dikembalikan (ReturnStack).
+    // Kalau tujuan penuh, barang tidak pernah "lenyap": sisa kembali ke slot asal atau slot kosong lain.
     private void MoveBetween(ItemContainer from, int index, ItemContainer to, int amount, string toName)
     {
         ItemStack? stack = from.GetSlot(index);
@@ -228,6 +283,8 @@ public class ShippingBinState : GameState
         }
     }
 
+    // Ambil `amount` buah dari slot, kembalikan sebagai ItemStack BARU (objek nilai).
+    // RemoveFromSlot mengurangi tumpukan asli; ItemStack baru inilah yang nanti dicoba dimasukkan.
     private static ItemStack? TakeFrom(ItemContainer container, int index, int amount)
     {
         ItemStack? stack = container.GetSlot(index);
@@ -244,6 +301,9 @@ public class ShippingBinState : GameState
     }
 
     /// <summary>Kembalikan barang ke tempat asal (slot yang sama kalau masih kosong).</summary>
+    // Prioritas: slot asal (agar posisi tidak berubah), lalu TryAdd ke slot kosong mana pun.
+    // Kalau keduanya penuh, sisa benar-benar hilang — shortcut: tas/kotak tidak mungkin penuh
+    // saat barang baru saja diambil dari sana, jadi kasus ini tidak terjadi pada alur normal.
     private static void ReturnStack(ItemContainer container, int preferredIndex, ItemStack stack)
     {
         if (container.GetSlot(preferredIndex) == null)
@@ -254,6 +314,7 @@ public class ShippingBinState : GameState
         container.TryAdd(stack.Item, stack.Quantity);
     }
 
+    // Batal seret: barang kembali ke asal. Dipanggil saat Esc/X atau saat jatuh di luar grid.
     private void ReturnDrag()
     {
         if (_drag == null)
@@ -263,6 +324,9 @@ public class ShippingBinState : GameState
         ReturnStack(drag.Source, drag.SourceIndex, drag.Stack);
     }
 
+    // Kelas kecil privat untuk menyimpan "barang yang sedang dipegang mouse": dari container mana,
+    // slot berapa, dan tumpukannya. `sealed` = tidak boleh diwariskan (detail internal state).
+    // [MATERI 6 — Association, Composition, dan Aggregation] DragState adalah objek bantu milik ShippingBinState; masa hidupnya hanya selama seret berlangsung.
     private sealed class DragState
     {
         public ItemContainer Source { get; }

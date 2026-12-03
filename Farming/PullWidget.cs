@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — PullWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "cabut": parsnip ditarik ke atas, jagung dipatahkan ke bawah. Tanah
+//   harus digoyang kiri-kanan dulu (Looseness); menarik paksa saat masih keras = daun putus.
+//   State utama: Lift (seberapa jauh tercabut) dan Allowed (batas tarikan yang diizinkan).
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson (PullDown), LessonCanvas, Vector2,
+//   GDI+; dibuat oleh LessonWidget.Create ("Pull"); dipakai CropLessonState/CropLessonView via induk.
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), state machine & invariant (5),
+//   komposisi field objek (6), input tahan/seret (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -5,6 +17,8 @@ namespace FarmGame.Farming;
 /// Pelajarannya: tanah/tangkai harus DIGOYANG dulu. Tarik paksa saat masih keras = daun putus.
 /// Goyang kiri-kanan menaikkan "gembur"; makin gembur, makin jauh tanaman bisa ditarik.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `PullWidget : LessonWidget` — memakai Update/Draw/efek induk.
+// [MATERI 4 — Polymorphism] Dibuat oleh LessonWidget.Create("Pull"); dipanggil lewat tipe LessonWidget. Override Play/DrawScene yang jalan milik kelas ini.
 public class PullWidget : LessonWidget
 {
     public const float GrabRadius = 0.12f;
@@ -39,6 +53,7 @@ public class PullWidget : LessonWidget
 
     public Vector2 GrabPoint => _rest + _pullDirection * Lift * _travel;
 
+    // [MATERI 4 — Polymorphism] `override Done/Needed`: induk memakai properti yang sama untuk progress bar, nilainya diambil dari state kelas ini.
     public override int Done => _done ? 1 : 0;
     public override int Needed => 1;
 
@@ -50,6 +65,7 @@ public class PullWidget : LessonWidget
     private const float RootSize = 0.42f;
     private const float RootTop = LessonCanvas.GroundY - 0.35f * RootSize;
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() mengisi slot abstract induk (dipanggil Update saat belum Finish). Dua tahap: goyang (Looseness) lalu tarik (Lift).
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         if (!IsGrabbed)
@@ -107,6 +123,7 @@ public class PullWidget : LessonWidget
         }
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene: retakan tanah (DrawLine), akun/umbi (canvas.Sprite), meter kemem (FillRectangle).
     protected override void DrawScene(LessonCanvas canvas)
     {
         float tilt = 0f;

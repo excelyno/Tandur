@@ -1,3 +1,16 @@
+// =====================================================================
+// SUMMARY — SnailWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "ambil bekicot": sibak daun yang menutupi bekicot, tahan klik lalu
+//   seret ke ember (BasketSpot). Bekicot yang dibiarkan terlalu lama menggigit daun = salah.
+//   Daun penutup digambar paling akhir supaya benar-benar menutupi bekicotnya.
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson, LessonCanvas, Vector2, GDI+; dibuat
+//   oleh LessonWidget.Create ("Snail") untuk hama snail; dipakai CropLessonState/CropLessonView via
+//   tipe induk (ShowsBasket true karena memakai ember).
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), enkapsulasi state Snail (5),
+//   komposisi array Snail + nested class (6), input seret (9), gambar GDI+ (10).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -5,6 +18,8 @@ namespace FarmGame.Farming;
 /// Sebagian bekicot bersembunyi di balik daun: dekatkan tangan supaya daunnya tersibak.
 /// Seret bekicot ke ember. Bekicot yang dibiarkan lama menggigit daun = salah.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `SnailWidget : LessonWidget` — memakai Update/Draw/efek induk.
+// [MATERI 4 — Polymorphism] Dibuat oleh LessonWidget.Create("Snail") untuk hama snail; dipanggil lewat tipe LessonWidget.
 public class SnailWidget : LessonWidget
 {
     public const float GrabRadius = 0.075f;
@@ -28,13 +43,16 @@ public class SnailWidget : LessonWidget
     {
     }
 
+    // [MATERI 6 — Association, Composition, dan Aggregation] KOMPOSISI: SnailWidget memiliki array Snail; nested class Snail menyimpan posisi, LeafLift, EatTimer.
     public IReadOnlyList<Snail> Snails => _snails;
     public bool IsHolding => _held >= 0;
 
+    // [MATERI 4 — Polymorphism] `override Done/Needed`: induk membaca jumlah bekicot yang masuk ember lewat nama properti yang sama.
     public override int Done => _collected;
     public override int Needed => _snails.Length;
     public override string Hint => "Sibak daun, tahan klik bekicot, seret ke ember";
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() = aturan gerakan SnailWidget: sibak daun, gerakkan bekicot, hitung gigitan, cek pelepasan di ember.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         for (int i = 0; i < _snails.Length; i++)
@@ -111,6 +129,7 @@ public class SnailWidget : LessonWidget
         snail.Position = wander;
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene: bekicot digambar dulu, daun penutup belakangan (= urutan layer GDI+ menentukan siapa di depan).
     protected override void DrawScene(LessonCanvas canvas)
     {
         canvas.Plant(canvas.PlantSprite, 0.66f);

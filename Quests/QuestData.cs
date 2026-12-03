@@ -1,3 +1,17 @@
+// =====================================================================
+// SUMMARY — QuestData.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: DTO (data transfer object) untuk satu quest dari Content/Data/quests.json.
+//   Quest baru = objek JSON baru, tanpa kelas/kode baru; QuestLog memakai objek ini sebagai Model.
+// Ketergantungan: memakai tipe dasar BCL (string, List<>, int); dipakai oleh Quests/QuestLog.cs,
+//   Core/Game.cs, Entities/Npc.cs, UI/JournalMenu.cs, World/Objects/Interactives.cs,
+//   Saving/SaveSystem.cs (id quest disimpan sebagai teks).
+// Materi PBO: class/object/property (DTO), komposisi (quest memiliki objective & reward),
+//   enkapsulasi lewat property dengan nilai awal, computed property, konstanta const.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation;
+//   7 Abstract Class, Interface, dan Class Library; 11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Quests;
 
 /// <summary>Data satu quest dari Content/Data/quests.json. Quest baru = objek JSON baru, tanpa kode baru.</summary>

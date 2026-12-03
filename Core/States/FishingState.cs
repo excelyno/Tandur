@@ -1,3 +1,20 @@
+// =====================================================================
+// SUMMARY — FishingState.cs
+// Jenis: class, subclass dari GameState (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: state minigame memancing, 7 fase: Charging (isi tenaga) → Casting (kail terbang) →
+//   Waiting (menunggu + getaran palsu) → Bite (tanda "!") → Reeling (tarik-ulur) → Leaping (ikan melompat)
+//   → ShowingCatch (kartu tangkapan). Class ini menyimpan LOGIKA & posisi semua benda; penggambarannya
+//   didelegasikan ke Game.FishingView. Jam game berhenti selama memancing; pose Player dikunci (LockPose).
+// Ketergantungan: mewarisi GameState (Core/States/GameState.cs). Memakai Game (Player + LockPose, database
+//   Fish, Items, Particles, Camera, Freeze, Toasts, ChangeState), FishingRod (Items/FishingRod.cs),
+//   ReelFight (Fishing/ReelFight.cs — aturan tarik-ulur, RUJUK file itu), Animator + tween
+//   (Animation/Tween.cs). Dipakai oleh: Game.StartFishing() (Core/Game.cs) yang dipanggil FishingRod.Use
+//   (Items/FishingRod.cs) saat pemain memakai pancing di depan air. Keluar: Finish() → PlayingState.
+// Materi PBO: inheritance + override, komposisi, enum Phase + switch (state machine 7 fase), property
+//   get-only private set ("jendela baca" untuk view), static field, null-forgiving `!`, safe cast `as`,
+//   switch expression, optional parameter.
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 6 Association, Composition, dan Aggregation; 11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Core.States;
 
 /// <summary>
@@ -11,8 +28,13 @@ namespace FarmGame.Core.States;
 ///   7. ShowingCatch : kartu ikan (nama, ukuran, fakta). C / klik = lanjut.
 /// Logika saja; semua gambar di FishingView. Jam berhenti selama memancing.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] FishingState : GameState — memancing adalah mode sementara; Game tetap hanya memanggil Update/Draw lewat tipe GameState.
+// [MATERI 11 — Model, View, Controller] FishingState = Controller: mengatur fase & memerintah Player (Model), FishingView menggambar (View).
 public class FishingState : GameState
 {
+    // Enum = daftar fase yang sah. Satu field CurrentPhase menentukan langkah mana yang jalan,
+    // jadi tidak ada kombinasi bool aneh (mis. Charging dan Reeling aktif bersamaan).
+    // [MATERI 2 — Class, Object, Atribute, Method, Namespace] Phase = enum anggota class; nilainya dipakai switch dan dibaca FishingView.
     public enum Phase { Charging, Casting, Waiting, Bite, Reeling, Leaping, ShowingCatch }
 
     private const float ChargeSweepSeconds = 0.9f;   // bar tenaga penuh dalam 0,9 detik lalu turun lagi
@@ -22,14 +44,21 @@ public class FishingState : GameState
     private const float LeapSeconds = 0.7f;
     private const float MinCardSeconds = 0.4f;        // kartu tidak langsung tertutup oleh klik yang sama
 
+    // static Random: satu generator untuk semua instance (game hanya punya satu FishingState aktif).
+    // static = milik kelas, bukan objek; Random.Next* dipakai untuk waktu tunggu, jumlah getaran, ukuran ikan.
     private static readonly Random Rng = new();
 
+    // _nibbleTimes = waktu (detik) kapan ikan mencicipi umpan — getaran PALSU, bukan gigitan sungguhan.
+    // _rod = pancing yang dipakai; null kalau item terpilih bukan FishingRod. _waitSeconds = durasi menunggu.
     private readonly List<float> _nibbleTimes = new();
     private FishingRod? _rod;
     private float _waitSeconds;
     private string _resultMessage = "";
     private bool _resultSuccess;
 
+    // Semua property di bawah dibaca FishingView. `private set` = luar kelas hanya boleh membaca;
+    // hanya method FishingState yang boleh mengubah. Ini encapsulation: tampilan tidak bisa "mengarang"
+    // posisi kail atau memaksa fase.
     public Phase CurrentPhase { get; private set; } = Phase.Charging;
 
     /// <summary>Detik sejak langkah sekarang dimulai.</summary>
@@ -50,8 +79,10 @@ public class FishingState : GameState
     public float BobberHeight { get; private set; }
 
     /// <summary>Kail sedang bergetar kecil karena ikan mencicipi umpan.</summary>
+    // Any = LINQ: true kalau ada satu saja waktu nibble yang sedang berlangsung pada PhaseSeconds.
     public bool IsNibbling => _nibbleTimes.Any(t => PhaseSeconds >= t && PhaseSeconds < t + NibbleSeconds);
 
+    // [MATERI 6 — Association, Composition, dan Aggregation] FishingState memiliki ReelFight (dibuat saat Bite); aturan tarik-ulur sepenuhnya milik ReelFight.
     public ReelFight? Fight { get; private set; }
 
     /// <summary>Ikan yang sedang dilawan / tertangkap. Null kalau tidak ada ikan di musim ini.</summary>
@@ -66,9 +97,12 @@ public class FishingState : GameState
     public Animator CardAnimator { get; } = new();
 
     /// <summary>Tangan pemain (pancing dipegang di sini). Ikut pose badan: diangkat, ke depan, bersorak.</summary>
+    // Delegasi ke Player/Character: posisi tangan dihitung dari pose + arah hadap (Entities/Character.cs).
     public Vector2 HandPosition => Game.Player.HandPosition;
 
     /// <summary>Pose badan untuk tiap langkah memancing.</summary>
+    // Switch expression: memilih ActionPose berdasarkan fase. Casting punya dua pose: Strike sebentar
+    // saat melempar, lalu Hold. Pose ini "dipaksa" lewat Player.LockPose di Update.
     private ActionPose PoseForPhase() => CurrentPhase switch
     {
         Phase.Charging => ActionPose.Raise,                                          // joran ditarik ke belakang
@@ -77,6 +111,7 @@ public class FishingState : GameState
         _ => ActionPose.Hold
     };
 
+    // Cek tile di posisi dunia = air? Dipakai saat kail mendarat; salah tile = lemparan gagal.
     public bool IsWaterAt(Vector2 world) =>
         Game.CurrentLocation.Map.GetTile(TileMap.WorldToTile(world.X), TileMap.WorldToTile(world.Y))?.Type == TileType.Water;
 
@@ -84,6 +119,10 @@ public class FishingState : GameState
     {
     }
 
+    // Dipanggil sekali oleh Game.ChangeState(new FishingState(Game)) di Game.StartFishing.
+    // Persiapan: hentikan jam & pemain, ambil pancing dari slot terpilih, pilih ikan acak sesuai musim,
+    // dan mulai kail dari tangan pemain. `as` = safe cast: hasilnya null kalau item bukan FishingRod
+    // (bukan exception) — Update nanti menutup mode dengan pesan, bukan crash.
     public override void Enter()
     {
         Game.Time.Pause();
@@ -93,6 +132,19 @@ public class FishingState : GameState
         BobberPosition = HandPosition;
     }
 
+    // Exit() tidak di-override: pose pancing sudah dilepas di Finish() sebelum ChangeState;
+    // Enter() PlayingState yang menyalakan lagi jam.
+
+    // Update tiap frame — pembungkus semua fase:
+    //   1. naikkan dua timer (fase & total),
+    //   2. KUNCI pose badan sesuai fase (LockPose) lalu animasikan badan; tanpa lock, Player akan
+    //      memilih pose dari aksi biasa dan pose memancing bisa tertimpa,
+    //   3. update partikel & toast,
+    //   4. Esc/X membatalkan — KECUALI saat ikan melompat / kartu hasil (terlambat, sudah tertangkap),
+    //   5. jaga-jaga kalau pancing/ikan tidak ada,
+    //   6. switch ke method fase yang sesuai. Perhatikan: tiap method fase hanya boleh mengubah
+    //      CurrentPhase lewat GoTo(), supaya PhaseSeconds selalu di-reset.
+    // [MATERI 4 — Polymorphism] Update meng-override method abstract GameState; Game memanggilnya lewat `GameState _state`, dan versi inilah yang berjalan (dynamic dispatch).
     public override void Update(float deltaSeconds)
     {
         InputManager input = Game.Input;
@@ -128,6 +180,8 @@ public class FishingState : GameState
         }
     }
 
+    // Satu-satunya pintu ganti fase: ubah fase + reset penghitung waktu fase. Tanpa reset,
+    // fase baru akan langsung dianggap "sudah lama" dan animasinya melompat.
     private void GoTo(Phase next)
     {
         CurrentPhase = next;
@@ -136,6 +190,9 @@ public class FishingState : GameState
 
     // ---------- 1. Isi tenaga ----------
 
+    // Charging memakai UseToolHeld (tombol SEDANG ditahan), bukan UseToolPressed (baru ditekan).
+    // Artinya: selama ditahan, tenaga naik-turun; begitu dilepas, lempar. Ini beda dengan Waiting/Bite
+    // yang memakai UseToolPressed karena di sana yang penting adalah momen tekan, bukan lamanya menahan.
     private void UpdateCharging(InputManager input)
     {
         // Naik-turun 0 -> 1 -> 0 terus (ping-pong), jadi anak bisa mencoba lagi kalau kelewatan
@@ -146,6 +203,9 @@ public class FishingState : GameState
             Cast();
     }
 
+    // Hitung jarak lempar dari tenaga: 1..4 tile. Arah = selisih tile depan pemain dengan tile kaki
+    // (FacingTile - TilePosition), sehingga kail selalu jatuh di depan hadap. Lalu mainkan animasi
+    // squash & lean sebagai umpan balik lemparan, dan pindah ke fase Casting.
     private void Cast()
     {
         Player player = Game.Player;
@@ -162,6 +222,9 @@ public class FishingState : GameState
 
     // ---------- 2. Kail terbang ----------
 
+    // t = progres 0..1. Posisi kail = Lerp (interpolasi linear) dari tangan ke tengah tile target.
+    // BobberHeight memakai sin(t*pi): 0 di awal, puncak di tengah, 0 saat mendarat — membentuk lengkung.
+    // Lemparan lebih kuat (CastPower besar) membuat lengkungan lebih tinggi.
     private void UpdateCasting()
     {
         float t = Math.Min(1f, PhaseSeconds / CastSeconds);
@@ -172,6 +235,9 @@ public class FishingState : GameState
             Land();
     }
 
+    // Kail menyentuh tanah/air. Kalau bukan air: efek debu + gagal (energi TIDAK dipotong — gratis).
+    // Kalau air: baru sekarang energi dibayar (CanSpend dicek dulu supaya tidak minus), lalu efek
+    // splash/ripple, rencanakan waktu tunggu, dan masuk fase Waiting.
     private void Land()
     {
         BobberHeight = 0;
@@ -200,6 +266,10 @@ public class FishingState : GameState
     // ---------- 3. Menunggu ----------
 
     /// <summary>Tentukan kapan ikan menggigit dan kapan ia cuma mencicipi (1-3 getaran palsu).</summary>
+    // Waktu gigitan diacak 2..4,5 detik. Getaran palsu (1..3) disebar di antara 0,5 detik dan
+    // (_waitSeconds - 1,1) lalu diurutkan — dipakai IsNibbling & suara "pop". Ini yang membuat pemain
+    // tidak bisa asal menarik saat kail bergerak; harus menunggu kail benar-benar tenggelam.
+    // Admin.InstantBite memperpendek waktu tunggu untuk pengujian.
     private void PlanWaiting()
     {
         _nibbleTimes.Clear();
@@ -216,6 +286,9 @@ public class FishingState : GameState
         _nibbleTimes.Sort();
     }
 
+    // Selama menunggu: UseToolPressed (tekan BARU) = pemain menarik terlalu cepat → ikan kabur.
+    // Getaran baru dideteksi lewat perbandingan waktu frame sebelumnya vs sekarang, supaya suara/ripple
+    // hanya dipicu SEKALI di awal getaran, bukan tiap frame selama getaran berlangsung.
     private void UpdateWaiting(InputManager input, float deltaSeconds)
     {
         if (input.UseToolPressed)
@@ -239,6 +312,8 @@ public class FishingState : GameState
 
     // ---------- 4. Menggigit! ----------
 
+    // Momen gigitan: splash + ripple + kamera bergetar + freeze singkat + suara + pemain melompat kaget.
+    // Semua efek ini "umpan balik" agar pemain tahu waktunya menekan C.
     private void StartBite()
     {
         Game.SpawnEffect(EffectKind.Splash, BobberPosition);
@@ -250,6 +325,9 @@ public class FishingState : GameState
         GoTo(Phase.Bite);
     }
 
+    // Jendela reaksi: ikan sulit (Difficulty > 2) hanya 1 detik, ikan mudah 1,4 detik.
+    // UseToolPressed tepat waktu = buat ReelFight baru (behavior + difficulty ikan) dan masuk Reeling.
+    // Kelewatan = ikan lepas; pemain diberi pesan cara main.
     private void UpdateBite(InputManager input)
     {
         float window = Fish!.Difficulty <= 2 ? 1.4f : 1f;   // ikan gampang = waktu lebih longgar
@@ -268,6 +346,10 @@ public class FishingState : GameState
 
     // ---------- 5. Tarik-ulur ----------
 
+    // Fase Reeling hanya MENERUSKAN input ke ReelFight: `Fight.Update(deltaSeconds, input.UseToolHeld)`.
+    // UseToolHeld = tombol ditahan → menggulung; dilepas → mengulur. Aturan tegangan, senar putus,
+    // ikan lepas, dan jarak tangkap SEPENUHNYA ada di Fishing/ReelFight.cs (jangan diduplikasi di sini).
+    // Yang dikerjakan FishingState hanya: animasi badan mengikuti keadaan Fight, lalu memeriksa hasil.
     private void UpdateReeling(InputManager input, float deltaSeconds)
     {
         Fight!.Update(deltaSeconds, input.UseToolHeld);
@@ -307,6 +389,7 @@ public class FishingState : GameState
 
     // ---------- 6. Ikan melompat ke tangan ----------
 
+    // Ikan bergerak dari posisi kail ke atas kepala pemain dengan lengkung sin, lalu Catch().
     private void UpdateLeaping()
     {
         float t = Math.Min(1f, PhaseSeconds / LeapSeconds);
@@ -317,6 +400,9 @@ public class FishingState : GameState
             Catch();
     }
 
+    // Ikan benar-benar didapat: buat item dari id ikan, coba masukkan ke tas. TryAdd mengembalikan
+    // sisa yang TIDAK muat; sisa > 0 berarti tas penuh → ikan dilepas (tidak hilang diam-diam).
+    // Daya tahan pancing hanya berkurang kalau ikan berhasil didapat (WearOut), lalu efek perayaan.
     private void Catch()
     {
         Item caught = Game.Items.Create(Fish!.Id);
@@ -338,6 +424,8 @@ public class FishingState : GameState
 
     // ---------- 7. Kartu tangkapan ----------
 
+    // Kartu tidak boleh langsung tertutup oleh klik yang sama yang memicu tangkapan → MinCardSeconds.
+    // Setelah itu ConfirmPressed/MenuClosePressed menutup kartu lewat Finish.
     private void UpdateShowingCatch(InputManager input, float deltaSeconds)
     {
         CardAnimator.Update(deltaSeconds);
@@ -346,6 +434,9 @@ public class FishingState : GameState
     }
 
     /// <summary>Tampilkan pesan lalu kembali bermain.</summary>
+    // Satu-satunya pintu keluar mode memancing (sukses, gagal, batal, atau tidak ada ikan).
+    // LockPose(None) melepas pose pancing supaya badan pemain kembali normal; toast memberi hasil;
+    // ChangeState(new PlayingState) mengembalikan kendali ke gameplay (dan menyalakan lagi jam).
     private void Finish(string message, bool success, bool playSound = true)
     {
         Game.Player.LockPose(ActionPose.None);
@@ -355,6 +446,8 @@ public class FishingState : GameState
         Game.ChangeState(new PlayingState(Game));
     }
 
+    // Gambar dunia + HUD, lalu FishingView yang menggambar kail, ikan, bar tenaga, dan kartu.
+    // State menyerahkan seluruh detail visual ke view; ia hanya menyediakan data (property di atas).
     public override void Draw(Graphics g)
     {
         Game.DrawWorldAndHud(g);

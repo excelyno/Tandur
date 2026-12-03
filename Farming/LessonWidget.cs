@@ -1,3 +1,17 @@
+// =====================================================================
+// SUMMARY — LessonWidget.cs
+// Jenis: abstract class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Induk abstrak + TEMPLATE METHOD untuk semua minigame. Update()/Draw() milik
+//   induk (kedipan, pesan pendek, efek buah terbang & serpihan); turunan hanya mengisi Play() dan
+//   DrawScene(). Tidak ada kalah total: salah berkali-kali tetap selesai dengan 1 bintang.
+//   Create() memetakan enum ke kelas widget konkret.
+// Ketergantungan: memakai CropLesson, LessonCanvas, Ease (Animation/), Vector2, GDI+; dipakai oleh
+//   Core/States/CropLessonState.cs, UI/CropLessonView.cs, dan ketujuh kelas *Widget.cs.
+// Materi PBO: abstract class/member (7), inheritance & override (3, 4), template method (4),
+//   polymorphism via factory switch (4), enkapsulasi state (5), komposisi List<Flyer/Bit> (6),
+//   nested class, callback Action<bool>.
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -10,8 +24,11 @@ namespace FarmGame.Farming;
 ///
 /// Aturan untuk anak-anak: TIDAK ADA kalah total. Salah beberapa kali = tetap selesai dengan 1 bintang.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] `abstract class`: tidak bisa di-new; hanya turunan konkret yang dibuat (LessonWidget.Create). Anggota abstract wajib di-override.
+// [MATERI 4 — Polymorphism] CropLessonState menyimpan LessonWidget (bukan PullWidget/CutWidget), jadi Update/Draw dipilih sesuai objek aslinya saat runtime.
 public abstract class LessonWidget
 {
+    // Semua state efek (Flyer/Bit/timer/suara) private; enkapsulasi: turunan hanya lewat method protected di bawah (lihat MATERI 5 di bawah).
     private const float ShoutSeconds = 1.6f;
     private const float FlySeconds = 0.55f;
 
@@ -45,7 +62,9 @@ public abstract class LessonWidget
     private string? _shout;
 
     /// <summary>Sudah berapa yang berhasil, dari berapa (titik kemajuan di bawah adegan).</summary>
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] `abstract Done` tidak punya implementasi: WAJIB di-override tiap turunan (mis. CutWidget → _cuts).
     public abstract int Done { get; }
+    // [MATERI 4 — Polymorphism] `virtual` menyediakan nilai default; turunan boleh meng-override (PullWidget Needed = 1, dll.).
     public virtual int Needed => Math.Max(1, Lesson.Count);
 
     /// <summary>Petunjuk tombol di bawah layar.</summary>
@@ -60,9 +79,12 @@ public abstract class LessonWidget
     // ---------- Template method ----------
 
     /// <summary>Posisi pointer terakhir (ruang papan), untuk menggambar tangan/alat.</summary>
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] `private set`: induk yang menulis dari LessonInput; turunan hanya membaca lewat properti.
     public Vector2 Pointer { get; private set; } = new(0.5f, 0.5f);
     public bool PointerHeld { get; private set; }
 
+    // TEMPLATE METHOD: urutan di induk tetap — simpan input → kurangi timer → efek → animasi → Play().
+    // [MATERI 4 — Polymorphism] `Play()` dipanggil lewat referensi induk; implementasi turunan yang jalan. Setelah Finish(), Play tidak dipanggil lagi tapi animasi tetap berjalan.
     public void Update(float deltaSeconds, LessonInput input)
     {
         Pointer = input.Pointer;
@@ -88,13 +110,16 @@ public abstract class LessonWidget
     }
 
     /// <summary>Aturan gerakan minigame ini. Hanya dipanggil selama belum selesai.</summary>
+    // Dua SLOT ini: Play() diisi aturan gerak (cabut/potong/...), DrawScene() diisi gambar tanaman.
     protected abstract void Play(float deltaSeconds, LessonInput input);
 
     /// <summary>Gambar tanaman & benda minigame ini.</summary>
+    // Draw() memanggil DrawScene() lebih dulu, baru DrawEffects() — efek selalu di atas adegan.
     protected abstract void DrawScene(LessonCanvas canvas);
 
     // ---------- Untuk turunan ----------
 
+    // Aturan bintang: 0 salah = 3, 1 salah = 2, 2+ = 1. Tidak ada 0 bintang / kalah total.
     protected void Finish()
     {
         IsFinished = true;
@@ -110,6 +135,7 @@ public abstract class LessonWidget
         OnFeedback?.Invoke(true);
     }
 
+    // Salah tetapi TIDAK kalah: hanya mengurangi bintang. Batas MaxMistakes+1 memaksa Finish dengan 1 bintang.
     protected void AddMistake(string shout)
     {
         Mistakes++;
@@ -206,6 +232,7 @@ public abstract class LessonWidget
         public float Life { get; set; } = 0.6f;
     }
 
+    // Static factory: switch-expression memilih kelas konkret dari enum di lessons.json; pemanggil tetap memegang LessonWidget.
     /// <summary>POLIMORFISME: satu nilai di lessons.json -> satu kelas turunan.</summary>
     public static LessonWidget Create(CropLesson lesson) => lesson.Kind switch
     {

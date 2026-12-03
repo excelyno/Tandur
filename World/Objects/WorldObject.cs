@@ -22,6 +22,7 @@
 //   dan semua item alat (Items/).
 // Materi PBO: inheritance bertingkat, constructor chaining, protected constructor, virtual/override
 //   dengan default, abstract member, iterator (yield return), polymorphism.
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
 // =====================================================================
 namespace FarmGame.World.Objects;
 
@@ -45,6 +46,7 @@ namespace FarmGame.World.Objects;
 //     contohnya `class ShippingBin : WorldObject, IInteractable, IShippingContainer` — teori
 //     interface: lihat Interfaces/ActionContext.cs.
 // (5) Tanpa lapisan ini: Tile, SizeInTiles, OccupiedTiles harus disalin ke setiap file benda.
+// [MATERI 3 — Inheritance dan Class Diagram] `WorldObject : GameObject` = lapisan kedua rantai GameObject → WorldObject → benda konkret.
 public abstract class WorldObject : GameObject
 {
     // --- KONSEP: AUTO-PROPERTY GET-ONLY (tidak bisa diubah dari luar) ---
@@ -53,6 +55,7 @@ public abstract class WorldObject : GameObject
     // dan tidak pernah pindah tile". Kalau Tile bisa diubah bebas, indeks per tile di GameLocation
     // akan tidak sinkron dengan posisi benda. Benda yang HARUS pindah (Pohon → Tunggul) tidak
     // memindahkan Tile, melainkan dihapus lalu diganti objek baru (lihat Tree.OnBroken).
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] `{ get; }` tanpa setter mengunci Tile setelah constructor, sehingga indeks tile tidak bisa melenceng.
     public Point Tile { get; }
 
     /// <summary>Ukuran dalam tile. Default 1x1; ShippingBin 2x1.</summary>
@@ -62,6 +65,7 @@ public abstract class WorldObject : GameObject
     // menimpanya: ShippingBin (2,1), Well (2,1), Bench (2,1), Fountain (3,2), ShopCounter (N,1).
     // Inilah bedanya virtual (ada default, boleh ditimpa) dengan abstract (tanpa isi, WAJIB
     // ditimpa) — pilih virtual kalau ada default yang benar untuk kebanyakan turunan.
+    // [MATERI 4 — Polymorphism] `virtual SizeInTiles` = default 1x1; ShippingBin/Well/Fountain menimpa lewat `override`, pemanggil cukup menulis `SizeInTiles`.
     public virtual Size SizeInTiles => new(1, 1);
 
     // Hitbox (area tabrakan) TIDAK disimpan, melainkan DIHITUNG dari SizeInTiles × ukuran satu tile
@@ -76,6 +80,7 @@ public abstract class WorldObject : GameObject
     // (HoeDirt, Forage, GrassTuft: `IsSolid => false`). Rantai default ini contoh nyata
     // polymorphism: satu panggilan `obj.IsSolid`, jawabannya beda per jenis (lihat
     // Entities/GameObject.cs — blok MATERI virtual/override).
+    // [MATERI 4 — Polymorphism] `IsSolid` dipanggil lewat GameObject, tetapi jawabannya mengikuti override paling bawah (WorldObject true, HoeDirt false).
     public override bool IsSolid => true;
 
     /// <summary>Nama gambar. WAJIB diisi turunan.</summary>
@@ -112,6 +117,7 @@ public abstract class WorldObject : GameObject
     // (4) Penerapan: GameLocation.Add() melakukan `foreach (Point tile in worldObject.OccupiedTiles)`
     //     untuk mendaftarkan benda ke indeks per tile (GetObjectAt/IsTileFree), dan SaveSystem
     //     memakainya juga saat menaruh kembali benda hasil load save.
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] `IEnumerable<Point>` berasal dari class library .NET; iterator `yield return` memenuhinya tanpa membuat List.
     public IEnumerable<Point> OccupiedTiles
     {
         get
@@ -129,6 +135,7 @@ public abstract class WorldObject : GameObject
     // yang menimpa lagi (HoeDirt menambah gambar tanaman, BreakableScenery menambah getaran).
     // IAssetProvider = pemasok gambar (interface — teori: Interfaces/ActionContext.cs), supaya kode
     // ini tidak tergantung cara file sprite dibaca.
+    // [MATERI 10 — Windform Pt 2.] `Graphics g` adalah kanvas GDI+; DrawSprite menulis piksel sprite ke kanvas itu setiap frame.
     public override void Draw(Graphics g, IAssetProvider assets)
     {
         assets.DrawSprite(g, SpriteKey, SpriteBounds);

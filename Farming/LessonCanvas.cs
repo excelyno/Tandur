@@ -1,12 +1,26 @@
+// =====================================================================
+// SUMMARY — LessonCanvas.cs
+// Jenis: sealed class + readonly record struct + static class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Kanvas adegan minigame. Memetakan koordinat papan 0..1 ke piksel (At/Px) dan
+//   menyediasi gambar GDI+ siap pakai: sprite, tanaman bergoyang, tangan, label, pewarnaan ulang.
+//   LessonInput = paket input satu frame (pointer / held / pressed); Tints = matriks warna.
+// Ketergantungan: memakai Graphics, IAssetProvider, Vector2, Font (BCL/System.Drawing); dipakai oleh
+//   UI/CropLessonView.cs (membuat canvas lalu memanggil widget.Draw) dan seluruh *Widget.cs.
+// Materi PBO: sealed class (mencegah pewarisan, 3), record struct (2), komposisi (memegang Graphics +
+//   IAssetProvider), parameter opsional, transformasi GDI+ Save/Translate/Rotate/Scale/Restore.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 3 Inheritance dan Class Diagram; 6 Association, Composition, dan Aggregation; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>Masukan minigame frame ini. Pointer dalam ruang papan 0..1 (mouse, atau panah + C).</summary>
+// [MATERI 2 — Class, Object, Atribute, Method, Namespace] `record struct` = tipe nilai (bukan class): tiga data satu frame dikirim sekali argumen ke widget.Update().
 public readonly record struct LessonInput(Vector2 Pointer, bool Held, bool Pressed);
 
 /// <summary>
 /// Kanvas adegan minigame: kebun dilihat dari samping, tanah dipotong supaya akar terlihat.
 /// Papan selalu persegi dan memakai ruang 0..1, jadi lingkaran tetap bulat.
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `sealed` = kelas ini TIDAK boleh diturunkan; kanvas dipakai apa adanya oleh semua widget.
 public sealed class LessonCanvas
 {
     /// <summary>Garis permukaan tanah. Di atas = udara, di bawah = potongan tanah.</summary>
@@ -35,6 +49,8 @@ public sealed class LessonCanvas
     public float Seconds { get; }
     public Font Font { get; }
 
+    // Jembatan koordinat: semua widget berpikir dalam papan 0..1, lalu At()/Px() menerjemahkannya ke piksel
+    // nyata di layar. Karena board persegi, skala X dan Y sama → lingkaran tidak jadi elips.
     public PointF At(Vector2 p) => new(Board.X + p.X * Board.Width, Board.Y + p.Y * Board.Height);
 
     public float Px(float units) => units * Board.Width;

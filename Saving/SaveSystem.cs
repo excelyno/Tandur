@@ -2,6 +2,21 @@ using System.Text.Json;
 
 namespace FarmGame.Saving;
 
+// =====================================================================
+// SUMMARY — SaveSystem.cs
+// Jenis: static class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: mengubah object-graph Game menjadi SaveData (JSON) dan sebaliknya. Simpan memakai
+//   atomic write (tulis .tmp lalu File.Move); muat membaca JSON, membuang semua ISaveable dari map, lalu
+//   membangun ulang objek dunia dari file. File: %APPDATA%/TandurFarm/save.json.
+// Ketergantungan: memakai System.Text.Json/System.IO (BCL), Game (Core/Game.cs), SaveData/ObjectSave,
+//   SavedObjectFactory (Saving/), ISaveable (Interfaces/), Item/ItemStack/WateringCan/Tool, GameDataException;
+//   dipakai oleh Core/Game.cs (Save/ContinueGame) dan Core/States/TitleState.cs (HasSave).
+// Materi PBO: serialisasi/deserialisasi, static class, enkapsulasi via method privat, penanganan exception,
+//   komposisi object-graph, pewarisan via `is` pattern, Class Library BCL.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 3 Inheritance dan Class Diagram;
+//   5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation;
+//   7 Abstract Class, Interface, dan Class Library
+// =====================================================================
 /// <summary>
 /// Simpan & muat permainan (MVP 5). File: %APPDATA%/TandurFarm/save.json.
 ///
@@ -11,14 +26,18 @@ namespace FarmGame.Saving;
 ///   - Muat: dunia dibuat baru dari file map (seperti main baru), lalu SEMUA objek ISaveable dari map dibuang
 ///     dan diganti dengan isi file simpanan. Jadi pohon yang sudah ditebang tetap hilang, ladang tetap tercangkul.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] `static class`: seluruh layanan dipanggil lewat nama kelas (SaveSystem.Save), tidak perlu membuat objek; System.Text.Json dan System.IO adalah class library BCL yang dipakai di sini.
 public static class SaveSystem
 {
+    // JsonSerializerOptions dari BCL; WriteIndented membuat file mudah dibaca manusia saat debug.
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     /// <summary>Lokasi file. Tes boleh mengganti ini supaya tidak menimpa simpanan asli.</summary>
+    // Property statis dengan setter = titik injeksi untuk pengujian; `Path.Combine` merakit path lintas platform.
     public static string SavePath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TandurFarm", "save.json");
 
+    // Computed property: hanya mengecek KEBERADAAN file, bukan isinya (file rusak tetap dihitung ada).
     public static bool HasSave => File.Exists(SavePath);
 
     // ---------- Simpan ----------
@@ -29,14 +48,19 @@ public static class SaveSystem
         Directory.CreateDirectory(Path.GetDirectoryName(SavePath)!);
 
         // Tulis ke file sementara dulu, baru diganti: kalau game tertutup di tengah jalan, simpanan lama tidak rusak
+        // `!` = null-forgiving: compiler diberi tahu GetDirectoryName tidak null di sini.
+        // Atomic write: File.Move(overwrite: true) mengganti file lama SEKALIGUS, sehingga tidak ada file setengah terbaca.
         string temp = SavePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(data, Options));
         File.Move(temp, SavePath, overwrite: true);
     }
 
+    // [MATERI 6 — Association, Composition, dan Aggregation] Alur simpan: Capture "memotret" object-graph Game yang tersusun atas Player, Time, Inventory, QuestLog, MailSystem, dan GameLocation — lalu memetakannya ke DTO SaveData.
+    // Method privat = enkapsulasi: pemanggil hanya butuh Save(game), bukan tahu cara memetakan tiap komponen.
     private static SaveData Capture(Game game)
     {
         Player player = game.Player;
+        // Object initializer: semua property SaveData diisi di satu tempat sebelum dipakai.
         SaveData data = new()
         {
             SavedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
@@ -63,6 +87,7 @@ public static class SaveSystem
             UnreadMail = game.Mail.UnreadIds.ToList(),
         };
 
+        // Nullable ItemStack? = slot kosong; hanya slot terisi yang ikut disimpan.
         for (int i = 0; i < player.Inventory.Capacity; i++)
         {
             ItemStack? stack = player.Inventory.GetSlot(i);
@@ -77,12 +102,14 @@ public static class SaveSystem
                 data.ShippingBin.Add(ToSlot(i, stack));
         }
 
+        // OfType<ISaveable>() = polymorphism lewat interface: SaveSystem tidak perlu mengenal Tree/HoeDirt/Forage satu per satu.
         foreach (GameLocation location in game.Locations)
             data.Locations[location.Name] = location.Objects.OfType<ISaveable>().Select(o => o.ToSave()).ToList();
 
         return data;
     }
 
+    // [MATERI 3 — Inheritance dan Class Diagram] `is WateringCan` / `is Tool` adalah downcast yang hanya sah karena kedua kelas MEWARISI Item; SaveSystem memeriksa tipe turunan tanpa mengubah tipe dasar Item.
     private static SlotSave ToSlot(int index, ItemStack stack) => new()
     {
         Slot = index,
@@ -95,6 +122,7 @@ public static class SaveSystem
     // ---------- Muat ----------
 
     /// <summary>Baca file simpanan. Null kalau tidak ada atau rusak.</summary>
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Batas kepercayaan: JsonException ditangkap di sini sehingga file korup tidak membuat game crash; tipe balikan `SaveData?` menandakan "mungkin gagal".
     public static SaveData? Read()
     {
         if (!HasSave)
@@ -110,8 +138,10 @@ public static class SaveSystem
     }
 
     /// <summary>Terapkan simpanan ke dunia yang BARU dibuat (Game.CreateWorld sudah dipanggil).</summary>
+    // Deserialisasi mengembalikan objek data; Apply memindahkan nilainya ke objek game yang sudah ada (bukan mengganti seluruh Game).
     public static void Apply(Game game, SaveData data)
     {
+        // TryParse + fallback: teks musim dari file lama yang tidak dikenal jatuh ke Spring.
         Season season = Enum.TryParse(data.Season, out Season s) ? s : Season.Spring;
         game.Time.Restore(new GameDate(data.Year, season, Math.Clamp(data.Day, 1, GameDate.DaysPerSeason)), data.TimeOfDay);
 
@@ -125,6 +155,7 @@ public static class SaveSystem
 
         player.Inventory.Clear();
         // MVP 9: kembalikan dulu ukuran tas sesuai level tersimpan, baru isi slotnya
+        // Math.Clamp menjaga level tas dari file lama tetap di rentang 0..2.
         int savedBackpack = Math.Clamp(data.BackpackLevel, 0, 2);
         if (savedBackpack >= 1)
             player.Inventory.Expand(GameConfig.BackpackL1Slots - GameConfig.BackpackBaseSlots, 1);
@@ -146,6 +177,7 @@ public static class SaveSystem
         }
 
         // Pemain di tempat terakhir (kalau lokasinya hilang, bangun di rumah)
+        // FirstOrDefault(...) ?? fallback: lokasi tak dikenal dari save lama tidak membuat pemain hilang.
         GameLocation where = game.Locations.FirstOrDefault(l => l.Name == data.Location) ?? game.FarmHouse;
         Point tile = new(data.TileX, data.TileY);
         if (where.Map.GetTile(tile.X, tile.Y)?.IsWalkable != true)
@@ -173,6 +205,7 @@ public static class SaveSystem
             if (stack == null)
                 continue;
 
+            // Kompatibilitas mundur: slot sah dan masih kosong dipakai, selebihnya ditaruh di slot kosong pertama.
             if (slot.Slot >= 0 && slot.Slot < bin.Capacity && bin.GetSlot(slot.Slot) == null)
                 bin.SetSlot(slot.Slot, stack);
             else
@@ -191,6 +224,7 @@ public static class SaveSystem
                 tool.RestoreDurability(slot.Durability);
             return new ItemStack(item, Math.Max(1, slot.Quantity));
         }
+        // GameDataException dari ItemRegistry berarti id barang sudah tidak ada di versi ini -> dilewati, bukan crash.
         catch (GameDataException)
         {
             return null;   // barang dari versi lama yang sudah tidak ada: dilewati
@@ -198,6 +232,7 @@ public static class SaveSystem
     }
 
     /// <summary>Buang objek ISaveable dari map, lalu buat ulang dari file.</summary>
+    // [MATERI 6 — Association, Composition, dan Aggregation] Dua tahap: buang SEMUA ISaveable lama (Cast<GameObject> karena Remove butuh GameObject), lalu tambahkan hasil SavedObjectFactory.Create yang masih punya tile kosong.
     private static void RestoreObjects(Game game, GameLocation location, List<ObjectSave> saved)
     {
         foreach (GameObject obj in location.Objects.OfType<ISaveable>().Cast<GameObject>().ToList())

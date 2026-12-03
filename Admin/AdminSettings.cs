@@ -1,3 +1,15 @@
+// =====================================================================
+// SUMMARY — AdminSettings.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: state saklar mode demo untuk presentasi (clock pause, fast growth, instant bite).
+//   Tidak disimpan ke save.json: setiap game dibuka, semua saklar mati lagi.
+// Ketergantungan: memakai Environment.GetCommandLineArgs + Debugger.IsAttached (BCL); dipakai lewat
+//   Game.Admin oleh Admin/AdminCommand.cs (Toggle...), UI/AdminPanel.cs (status lewat IsOn), Core/Game.cs.
+// Materi PBO: enkapsulasi (private set + Toggle... sebagai satu-satunya jalan ubah), get-only
+//   computed property, class/object/property (state), MVC (state untuk mode demo).
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   5 Enkapsulasi (Encapsulation); 11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Admin;
 
 /// <summary>

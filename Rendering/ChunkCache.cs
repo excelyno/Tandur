@@ -1,4 +1,17 @@
+// =====================================================================
+// SUMMARY — ChunkCache.cs
+// Jenis: class : IDisposable (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: cache gambar peta per potongan 8x8 tile. Tiap potongan digambar SEKALI ke Bitmap,
+//   lalu tiap frame cukup ditempel (2-6 DrawImageUnscaled). Tile air yang beranimasi digambar ulang
+//   SpriteAssets di atas cache (lihat Renderer.game_Chunks).
+// Ketergantungan: memakai TileMap, SpriteAssets, GameConfig, Bitmap/Graphics; dibuat Core/Game.cs
+//   (method ChunksFor, diserahkan sebagai delegate) dan dipanggil Rendering/Renderer.cs (DrawGround).
+// Materi PBO: komposisi (array Bitmap + TileMap + SpriteAssets), enkapsulasi, cache invalidation
+//   (bendera _dirtyAll), manajemen resource lewat IDisposable/Dispose.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Rendering;
+// File-scoped namespace FarmGame.Rendering.
 
 /// <summary>
 /// Cache gambar tile-map per potongan (chunk, MVP 6).
@@ -11,6 +24,7 @@ namespace FarmGame.Rendering;
 /// Kalau suatu saat tile diubah saat bermain (misalnya jalan rusak), panggil InvalidateAll()
 /// atau Invalidate(tile) supaya potongan itu digambar ulang.
 /// </summary>
+// [MATERI 6 — Association, Composition, dan Aggregation] Komposisi: ChunkCache MEMILIKI peta, provider sprite, dan array Bitmap potongan.
 public class ChunkCache : IDisposable
 {
     public const int ChunkTiles = 8;   // 8x8 tile = 128 piksel logis = 384 piksel layar
@@ -18,7 +32,9 @@ public class ChunkCache : IDisposable
     private readonly TileMap _map;
     private readonly SpriteAssets _assets;
     private readonly int _chunksX, _chunksY;
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Array Bitmap privat dan nullable: null = potongan belum digambar / sudah dibatalkan.
     private readonly Bitmap?[] _chunks;
+    // Bendera "kotor": sekali true, semua potongan dibuang dan digambar ulang saat dibutuhkan.
     private bool _dirtyAll = true;
 
     public ChunkCache(TileMap map, SpriteAssets assets)
@@ -31,6 +47,7 @@ public class ChunkCache : IDisposable
     }
 
     /// <summary>Tandai semua potongan perlu digambar ulang (dipanggil kalau peta berubah).</summary>
+    // [MATERI 2 — Class, Object, Atribute, Method, Namespace] Method publik = perilaku objek: "tandai cache perlu digambar ulang".
     public void InvalidateAll()
     {
         _dirtyAll = true;
@@ -47,6 +64,7 @@ public class ChunkCache : IDisposable
     }
 
     /// <summary>Gambar bagian peta yang terlihat. Digambar dalam koordinat DUNIA (pemanggil sudah pasang transform).</summary>
+    // [MATERI 10 — Windform Pt 2.] DrawImageUnscaled menempel bitmap potongan 1:1 ke koordinat dunia; transform skala/kamera sudah dipasang Renderer.
     public void Draw(Graphics g, RectangleF view)
     {
         int size = GameConfig.TileSize;
@@ -65,6 +83,7 @@ public class ChunkCache : IDisposable
         }
     }
 
+    // Lazy: hanya potongan yang masuk ViewArea yang dibuat Bitmap-nya.
     private Bitmap GetChunk(int cx, int cy)
     {
         int index = cy * _chunksX + cx;
@@ -106,6 +125,7 @@ public class ChunkCache : IDisposable
         return chunk;
     }
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Implementasi IDisposable: lepas Bitmap GDI+ yang tidak dikelola GC otomatis.
     public void Dispose()
     {
         foreach (Bitmap? chunk in _chunks)

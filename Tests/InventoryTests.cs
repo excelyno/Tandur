@@ -1,3 +1,17 @@
+// =====================================================================
+// SUMMARY — InventoryTests.cs
+// Jenis: class (C# .NET 10, proyek xUnit terpisah: Tests/FarmGame.Tests.csproj, WinForms-enabled)
+// Peran dalam proyek: menguji susun ulang tas secara drag & drop: pindah ke slot kosong, tukar dua
+//   barang berbeda, gabung barang sejenis dengan sisa yang tidak muat. Bukan kode game, hanya verifikasi.
+// Ketergantungan: memakai xUnit ([Fact], Assert) + FarmGame.Items (Inventory, ItemStack, Hoe, Axe,
+//   Resource); proyek tes mereferensi StardewValley.csproj = assembly yang sama dengan
+//   Saving/SaveSystem.cs. Tidak ada tes langsung SaveSystem.Save/Read di sini — perlu pemeriksaan lanjut.
+// Materi PBO: class/method/private helper, enkapsulasi (helper privat), komposisi (Inventory memuat
+//   ItemStack), class library (xUnit), MVC (menguji Model Inventory), pola Arrange-Act-Assert.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation;
+//   7 Abstract Class, Interface, dan Class Library; 11 Model, View, Controller
+// =====================================================================
 using FarmGame.Items;
 
 namespace FarmGame.Tests;

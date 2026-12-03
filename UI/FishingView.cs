@@ -1,3 +1,17 @@
+// =====================================================================
+// SUMMARY — FishingView.cs
+// Jenis: class (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: menggambar seluruh adegan memancing — pancing di tangan, senar, kail, bayangan
+//   ikan, meter tenaga, tanda "!", panel tarik-ulur, ikan melompat, dan kartu tangkapan. Aturan dan
+//   angka permainan ada di FishingState/ReelFight; View hanya MEMBACA state lalu menggambar.
+// Ketergantungan: memakai FishingState & ReelFight (Fishing), Player, Camera, IAssetProvider,
+//   HeldItem, Ease, UiPanel, GameConfig; dipakai oleh FishingState.Draw.
+// Materi PBO: MVC (View), composition (state berisi ReelFight/FishData), encapsulation (View membaca
+//   property publik ReelFight, tidak mengubahnya), GDI+ (clip, transform, Bezier, gradient).
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   6 Association, Composition, dan Aggregation; 10 Windform Pt 2.; 11 Model, View, Controller
+// =====================================================================
+
 namespace FarmGame.UI;
 
 /// <summary>
@@ -5,8 +19,10 @@ namespace FarmGame.UI;
 /// Pancing di tangan, senar (kendur = melengkung), kail, bayangan ikan, tanda "!",
 /// panel tarik-ulur, ikan melompat, dan kartu tangkapan.
 /// </summary>
+// [MATERI 11 — Model, View, Controller] FishingView = View; FishingState = Controller (fase & input); ReelFight/FishData = Model (angka tarik-ulur).
 public class FishingView
 {
+    // Tata letak panel tarik-ulur: lebar 440, jendela air 72 px.
     private const int PanelWidth = 440;
     private const int WaterHeight = 72;
 
@@ -17,19 +33,25 @@ public class FishingView
     private readonly Font _heading = new("Segoe UI", 10f, FontStyle.Bold);
     private readonly Font _tiny = new("Segoe UI", 7.5f, FontStyle.Bold);
 
+    // Warna zona tegangan: biru (kendur), hijau (aman), kuning (hati-hati), merah (bahaya).
     private static readonly Color Slack = Color.FromArgb(110, 170, 220);
     private static readonly Color Safe = Color.FromArgb(118, 186, 88);
     private static readonly Color Warning = Color.FromArgb(234, 190, 70);
     private static readonly Color Danger = Color.FromArgb(214, 84, 60);
 
+    // Titik masuk Draw. Semua koordinat di sini adalah koordinat LAYAR (bukan dunia),
+    // kecuali yang dikonversi lewat camera.WorldToScreen.
     public void Draw(Graphics g, FishingState state, Player player, Camera camera, IAssetProvider assets)
     {
         float scale = GameConfig.Scale;
+        // Bayangan ikan hanya perlu saat menunggu (umpan diam di air).
         if (state.CurrentPhase == FishingState.Phase.Waiting)
             DrawFishShadows(g, state, camera);
 
+        // Pancing selalu digambar; ujungnya dipakai sebagai titik awal senar.
         PointF rodTip = DrawRod(g, state, player, camera, assets);
 
+        // Senar + pelampung hanya keluar pada fase tertentu (saat pancing sudah terlempar).
         bool lineOut = state.CurrentPhase is FishingState.Phase.Casting or FishingState.Phase.Waiting
                                           or FishingState.Phase.Bite or FishingState.Phase.Reeling;
         if (lineOut)
@@ -39,6 +61,8 @@ public class FishingView
             DrawBobber(g, state, bobber, scale);
         }
 
+        // Overlay berbeda per fase. Ini pola \"state machine\" versi gambar: state menentukan
+        // apa yang tampil, View hanya menyediakan gambar untuk tiap fase.
         switch (state.CurrentPhase)
         {
             case FishingState.Phase.Charging:
@@ -63,6 +87,8 @@ public class FishingView
     // ---------- Pancing & senar ----------
 
     /// <summary>Sudut pancing (derajat): 0 = tegak, 90 = mengarah ke depan.</summary>
+    // Sudut dihitung dari fase + PhaseSeconds (jam animasi fase), sehingga pancing bergerak halus
+    // tanpa menyimpan state animasi di View. Ease.OutBack memberi kesan \"kebablasan\" saat dilempar.
     private static float RodAngle(FishingState state)
     {
         float t = state.PhaseSeconds;
@@ -78,6 +104,8 @@ public class FishingView
     }
 
     /// <summary>Gambar pancing di tangan, kembalikan posisi ujungnya di layar (tempat senar mulai).</summary>
+    // Transform translate+scale: gambar pancing di ruang dunia (ukuran 16 px-an) lalu diperbesar
+    // GameConfig.Scale (3x), sama seperti alat lain yang dipegang pemain.
     private static PointF DrawRod(Graphics g, FishingState state, Player player, Camera camera, IAssetProvider assets)
     {
         float angle = RodAngle(state);
@@ -91,10 +119,13 @@ public class FishingView
         HeldItem.Draw(g, assets, "held_fishing_rod", Vector2.Zero, angle, player.Facing);
         g.Restore(saved);
 
+        // TipOffset (dari HeldItem) memberi vektor ujung pancing relatif terhadap tangan.
         Vector2 tip = HeldItem.TipOffset(angle, player.Facing) * scale;
         return new PointF(hand.X + tip.X, hand.Y + tip.Y);
     }
 
+    // Posisi pelampung di layar. Saat menggulung, posisi dunia di-Lerp antara tangan dan titik kail:
+    // Distance 0 = dekat pemain, 1 = sejauh lemparan. BobberHeight (tinggi terbang) diubah ke piksel.
     private static PointF BobberOnScreen(FishingState state, Camera camera)
     {
         Vector2 world = state.BobberPosition;
@@ -107,8 +138,11 @@ public class FishingView
     }
 
     /// <summary>Senar: tegang = lurus dan memerah, kendur = melengkung ke bawah.</summary>
+    // Tension 0..1 -> sag (lengkung) 28 px. Bezier dengan dua titik kontrol di 1/3 dan 2/3
+    // menghasilkan kurva halus yang menyerupai senar kendur.
     private static void DrawLine(Graphics g, PointF from, PointF to, ReelFight? fight)
     {
+        // Tanpa fight (baru melempar) tegangan dianggap 0,6 supaya senar tidak terlalu kendur.
         float tension = fight?.Tension ?? 0.6f;
         float sag = Math.Max(0f, 1f - tension) * 28f;
         Color color = fight is { IsDanger: true } ? Color.FromArgb(240, 255, 150, 140) : Color.FromArgb(230, 245, 245, 245);
@@ -119,6 +153,8 @@ public class FishingView
         g.DrawBezier(line, from, middle1, middle2, to);
     }
 
+    // Pelampung merah-putih. `dip` membuatnya tenggelam saat ikan menggigit; bayangan di air
+    // hanya digambar kalau pelampung masih di udara (BobberHeight > 0,5).
     private static void DrawBobber(Graphics g, FishingState state, PointF bobber, float scale)
     {
         float r = 2.2f * scale;
@@ -166,6 +202,8 @@ public class FishingView
     // ---------- Isi tenaga ----------
 
     /// <summary>Tabung tenaga kecil berbingkai kayu di samping kepala pemain.</summary>
+    // Tabung tenaga: CastPower 0..1 menentukan tinggi isi dan warna (hijau -> kuning -> merah).
+    // Terlalu lama menahan = tenaga penuh (merah) dan lemparan bisa gagal/overpower.
     private void DrawPowerMeter(Graphics g, FishingState state, Player player, Camera camera)
     {
         PointF head = camera.WorldToScreen(new Vector2(player.Position.X + 17, player.Position.Y - 28));
@@ -204,6 +242,7 @@ public class FishingView
     // ---------- Menggigit ----------
 
     /// <summary>Gelembung bicara berisi "!" yang meletup di atas kepala.</summary>
+    // Animasi pop: membesar 0,2 -> 1,4 lalu menyusut ke 1; goyang kiri-kanan cepat saat ikan menggigit.
     private void DrawExclamation(Graphics g, FishingState state, Player player, Camera camera)
     {
         float t = state.PhaseSeconds;
@@ -214,6 +253,7 @@ public class FishingView
         PointF head = camera.WorldToScreen(new Vector2(player.Center.X, player.Position.Y - 30));
         SmoothingMode old = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        // Translate ke kepala, putar (wobble), lalu skala (pop). Semua koordinat bubble jadi lokal.
         GraphicsState saved = g.Save();
         g.TranslateTransform(head.X, head.Y - 18);
         g.RotateTransform(wobble);
@@ -234,8 +274,12 @@ public class FishingView
 
     // ---------- Tarik-ulur ----------
 
+    // Panel tarik-ulur: judul + gaya ikan + jarak, jendela air (di-clip), ikan, bar tegangan, petunjuk.
+    // ReelFight (Model) menyediakan Tension, Distance, FishPull, IsDanger; View tidak mengubahnya.
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] View hanya MEMBACA properti publik ReelFight; aturan main tetap di dalam kelas itu.
     private void DrawReelPanel(Graphics g, FishingState state, IAssetProvider assets)
     {
+        // `!` = null-forgiving: panel ini hanya dipanggil saat fase Reeling, ketika Fight pasti ada.
         ReelFight fight = state.Fight!;
         float seconds = state.ElapsedSeconds;
         int x = (GameConfig.ScreenWidth - PanelWidth) / 2;
@@ -255,18 +299,22 @@ public class FishingView
         g.DrawString(distance, _normal, Brushes.White, x + PanelWidth - distSize.Width, y);
 
         // Jendela bawah air
+        // Semua isi air (gradien, sinar, rumput, ikan) di-clip ke persegi membulat `window`,
+        // sehingga sprite ikan tidak bisa menimpa bingkai panel.
         var water = new Rectangle(x, y + 28, PanelWidth, WaterHeight);
         using GraphicsPath window = UiPanel.RoundedRect(water, 8);
         GraphicsState saved = g.Save();
         g.SetClip(window);
         DrawUnderwater(g, water, seconds);
 
+        // Posisi ikan: Distance 0..1 dipetakan ke 30..lebar-50; FishPull membuatnya bergetar vertikal.
         float fishX = water.X + 30 + fight.Distance * (PanelWidth - 80);
         float struggle = MathF.Sin(seconds * 14f) * fight.FishPull * 6f;
         float fishY = water.Y + WaterHeight / 2f + struggle;
         bool jumping = fight.IsFishJumping;
         if (!jumping)
         {
+            // Ikan di dalam air: gelembung + senar diagonal + sprite (NearestNeighbor agar tajam).
             DrawBubbles(g, fishX + 6, fishY - 4, seconds, water.Y);
             using Pen line = new(fight.IsDanger ? Danger : Color.FromArgb(230, 245, 245, 245), 1.5f);
             g.DrawLine(line, water.X + 4, water.Y, fishX + 2, fishY);
@@ -294,6 +342,9 @@ public class FishingView
     }
 
     /// <summary>Air dari terang ke gelap, sinar matahari menembus, pasir dan rumput laut bergoyang.</summary>
+    // Semua gerakan memakai `seconds` (ElapsedSeconds): fungsi Sin membuat gambar beranimasi
+    // tanpa menyimpan posisi apa pun.
+    // [MATERI 10 — Windform Pt 2.] GDI+: LinearGradientBrush, FillPolygon sinar, DrawBezier rumput, DrawLine gelombang.
     private static void DrawUnderwater(Graphics g, Rectangle water, float seconds)
     {
         using (LinearGradientBrush deep = new(water, Color.FromArgb(104, 176, 214), Color.FromArgb(34, 78, 126), LinearGradientMode.Vertical))
@@ -344,6 +395,8 @@ public class FishingView
     }
 
     /// <summary>Bar tegangan: biru = kendur, hijau = pas, kuning = hati-hati, merah = hampir putus.</summary>
+    // Zona dihitung dari konstanta ReelFight (SlackLimit..1) dan skala `max` (1,3). Local function
+    // Zone/ZoneLabel dipakai agar penulisan empat zona tidak berulang.
     private void DrawTensionGauge(Graphics g, ReelFight fight, int x, int y, float seconds)
     {
         const int height = 14;
@@ -431,8 +484,11 @@ public class FishingView
 
     // ---------- Tertangkap ----------
 
+    // Angka tangkapan (ukuran, gaya) berasal dari state/FishData; kartu hanya menggambar.
+    // [MATERI 6 — Association, Composition, dan Aggregation] FishingState memiliki FishData & ReelFight; View menerima referensinya untuk dibaca.
     private static void DrawLeapingFish(Graphics g, FishingState state, Camera camera, IAssetProvider assets)
     {
+        // Posisi dunia -> layar, lalu sprite diputar 720 derajat/detik (dua putaran) selama melompat.
         PointF p = camera.WorldToScreen(state.LeapingFishPosition);
         float size = 14 * GameConfig.Scale;
         GraphicsState saved = g.Save();
@@ -452,12 +508,15 @@ public class FishingView
     }
 
     /// <summary>Kartu tangkapan: kertas berbingkai kayu, ikan di medali air, ukuran & gaya, fakta.</summary>
+    // Seluruh kartu digambar di origin (0,0) lalu di-translate ke tengah layar dan diskala dengan
+    // Pose dari CardAnimator (animasi kartu muncul/membalik).
     private void DrawCatchCard(Graphics g, FishingState state, IAssetProvider assets)
     {
         FishData fish = state.Fish!;
         const int width = 400, height = 268;
         float cx = GameConfig.ScreenWidth / 2f, cy = GameConfig.ScreenHeight / 2f + 30;
 
+        // Pose = hasil animator (ScaleX/ScaleY), bukan dihitung di View.
         Pose pose = state.CardAnimator.Pose;
         SmoothingMode old = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
