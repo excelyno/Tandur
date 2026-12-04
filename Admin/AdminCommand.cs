@@ -1,3 +1,19 @@
+// =====================================================================
+// SUMMARY — AdminCommand.cs
+// Jenis: abstract class + turunan konkret (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: perintah mode demo (panel admin). Teks tombol (Label) dipetakan ke aksi
+//   (Execute) lewat override polimorfik, bukan switch-case; tombol baru = satu kelas turunan.
+// Ketergantungan: memakai Game (Core/Game.cs: Time, Date, Player, Items, Crops, Locations),
+//   AdminSettings (Admin/AdminSettings.cs lewat game.Admin), HoeDirt/CropData; dipakai oleh
+//   UI/AdminPanel.cs yang menyimpan List<AdminCommand> dan memanggil Label/IsOn/Execute
+//   (sisi View ada di sana — rujuk, jangan diulang di sini).
+// Materi PBO: abstract class & abstract/virtual member, inheritance, polymorphism (override,
+//   dynamic dispatch), komposisi object-graph Game, enkapsulasi (protected helper), MVC (command = aksi).
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation);
+//   6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library;
+//   11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Admin;
 
 /// <summary>

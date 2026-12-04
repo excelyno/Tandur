@@ -1,15 +1,34 @@
+// =====================================================================
+// SUMMARY — Interactives.cs
+// Jenis: class Mailbox, Well, Fountain, Bench, NoticeBoard, Forage : WorldObject
+//   (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: objek interaktif kecil yang dikelompokkan dalam satu file. Mailbox = baca
+//   surat + ambil hadiah; Well = isi penyiram / minum; Fountain = lempar koin; Bench = duduk;
+//   NoticeBoard = baca kabar & quest; Forage = barang liar yang dipungut tiap pagi.
+//   Tiap kelas menjawab kontrak IInteractable dengan caranya sendiri (satu tombol X, banyak aksi).
+// Ketergantungan: mewarisi WorldObject; mengimplementasikan IInteractable (semua), IWaterSource
+//   (Well, Fountain), ISaveable (Forage); memakai ActionContext, IGameServices, Letter,
+//   QuestItemReward, MailSystem, QuestData, Item, Inventory/Wallet/Stamina; dipakai
+//   World/Locations/Farm.cs & Town.cs, Items/WateringCan.cs, Saving/SavedObjectFactory.cs.
+// Materi PBO: polymorphism & interface segregation, komposisi, encapsulation, static readonly,
+//   pattern matching (`is`), one-file-many-classes. Teori interface: Interfaces/ActionContext.cs.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 3 Inheritance dan Class Diagram; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library
+// =====================================================================
 namespace FarmGame.World.Objects;
 
 /// <summary>
 /// Kotak surat di kebun (MVP 5). Bendera merah naik kalau ada surat. X = baca surat paling lama;
 /// hadiah di dalam surat (bibit, uang) langsung masuk tas.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] Mailbox : WorldObject + IInteractable — kemampuan "diperiksa X" dipasang sebagai kontrak, bukan diwariskan dari WorldObject.
 public class Mailbox : WorldObject, IInteractable
 {
     public Mailbox(Point tile) : base(tile)
     {
     }
 
+    // Computed property: bendera kotak surat mengikuti data Mail di layanan game, bukan disimpan
+    // sendiri. `?.` menjaga null saat objek belum masuk ke lokasi.
     private bool HasMail => Location?.Services?.Mail.HasUnread == true;
 
     public override string SpriteKey => HasMail ? "mailbox_1" : "mailbox_0";
@@ -20,6 +39,7 @@ public class Mailbox : WorldObject, IInteractable
 
     public string InteractLabel(Player player) => HasMail ? "Baca surat" : "Periksa";
 
+    // [MATERI 4 — Polymorphism] Override kontrak IInteractable: kotak surat menjawab X dengan dialogue, beda dengan Well/Fountain/Forage di file yang sama.
     public ActionResult Interact(ActionContext context)
     {
         IGameServices services = context.Services;
@@ -27,6 +47,8 @@ public class Mailbox : WorldObject, IInteractable
         if (letter == null)
             return ActionResult.Fail("Kotak surat kosong.");
 
+        // Lambda `() => ...` = callback: hadiah baru diberikan SETELAH dialog ditutup, bukan saat
+        // surat dibuka. ActionContext dibawa terus supaya hadiah masuk tas pemain yang benar.
         services.ShowDialogue("Surat dari " + letter.From, letter.Pages, () => GiveAttachments(letter, context));
         return ActionResult.None();
     }
@@ -54,9 +76,11 @@ public class Mailbox : WorldObject, IInteractable
 }
 
 /// <summary>Sumur (MVP 5): isi penyiram (C atau X sambil memegang penyiram), atau minum: +15 energi sekali sehari.</summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] Well : WorldObject + IInteractable + IWaterSource — dua kontrak sekaligus; IWaterSource adalah marker interface yang dibaca WateringCan.
 public class Well : WorldObject, IInteractable, IWaterSource
 {
     private const int DrinkEnergy = 15;
+    // Invariant: satu kali minum per hari. -1 = belum pernah, sehingga hari pertama selalu boleh.
     private int _lastDrinkDay = -1;
 
     public Well(Point tile) : base(tile)
@@ -72,6 +96,8 @@ public class Well : WorldObject, IInteractable, IWaterSource
 
     public string InteractLabel(Player player) => player.Inventory.SelectedItem is WateringCan ? "Isi air" : "Minum";
 
+    // `is WateringCan can` = pattern matching: cek jenis barang yang dipegang SEKALIGUS buat
+    // variabel `can`. Kalau sedang memegang penyiram → isi air; kalau tidak → minum.
     public ActionResult Interact(ActionContext context)
     {
         if (context.User.Inventory.SelectedItem is WateringCan can)
@@ -83,6 +109,7 @@ public class Well : WorldObject, IInteractable, IWaterSource
         return ActionResult.Ok("Penyiram terisi penuh.");
         }
 
+        // Nomor hari diubah jadi satu angka, lalu dibandingkan dengan catatan kunjungan terakhir.
         int today = MailSystem.DayNumber(context.Services.Date);
         if (_lastDrinkDay == today)
             return ActionResult.Ok("Airnya segar sekali.");
@@ -100,6 +127,7 @@ public class Well : WorldObject, IInteractable, IWaterSource
 /// </summary>
 public class Fountain : WorldObject, IInteractable, IWaterSource
 {
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] `private static readonly`: Rng dan daftar harapan bersama untuk semua air mancur, tidak bisa diubah dari luar.
     private static readonly Random Rng = new();
 
     private static readonly string[] Wishes =
@@ -123,6 +151,8 @@ public class Fountain : WorldObject, IInteractable, IWaterSource
     public bool CanInteract(Player player) => true;
     public string InteractLabel(Player player) => "Lempar koin";
 
+    // Satu koin dipotong dulu; kalau tidak cukup, langsung gagal tanpa efek. TrySpend =
+    // Try-pattern: mengembalikan bool, bukan melempar exception untuk keadaan wajar.
     public ActionResult Interact(ActionContext context)
     {
         if (!context.User.Wallet.TrySpend(1))
@@ -146,6 +176,7 @@ public class Fountain : WorldObject, IInteractable, IWaterSource
 /// <summary>Bangku taman (MVP 5): X = duduk sebentar. Waktu berjalan 30 menit, energi +20.</summary>
 public class Bench : WorldObject, IInteractable
 {
+    // Dua konstanta menggantikan angka "ajaib" di method: jelas apa artinya dan mudah diganti.
     private const int RestMinutes = 30;
     private const int RestEnergy = 20;
 
@@ -161,6 +192,8 @@ public class Bench : WorldObject, IInteractable
     public bool CanInteract(Player player) => true;
     public string InteractLabel(Player player) => "Duduk";
 
+    // Duduk mengubah DUA model: jam maju (PassTime) dan energi bertambah (Stamina.Restore).
+    // Urutan dipilih supaya waktu tetap berjalan walaupun energi sudah penuh.
     public ActionResult Interact(ActionContext context)
     {
         context.Services.PassTime(RestMinutes);
@@ -194,6 +227,8 @@ public class NoticeBoard : WorldObject, IInteractable
     public bool CanInteract(Player player) => true;
     public string InteractLabel(Player player) => "Lihat";
 
+    // Halaman dialog dirakit dari dua sumber: kabar harian (indeks modulo jumlah berita) dan
+    // daftar quest aktif. `%` menjamin indeks tidak pernah keluar dari array.
     public ActionResult Interact(ActionContext context)
     {
         IGameServices services = context.Services;
@@ -213,8 +248,10 @@ public class NoticeBoard : WorldObject, IInteractable
 /// Barang liar di tanah (MVP 5): jamur, beri hutan, bunga liar. Tumbuh sendiri tiap pagi di padang.
 /// Bisa dilangkahi; X = pungut.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] Forage menambah ISaveable: keberadaannya ikut disimpan, dan SavedObjectFactory membuatnya lagi saat load.
 public class Forage : WorldObject, IInteractable, ISaveable
 {
+    // Daftar id yang diizinkan dipakai juga oleh SavedObjectFactory untuk memvalidasi file save.
     public static readonly string[] ItemIds = { "mushroom", "berries", "wildflower" };
 
     public string ItemId { get; }

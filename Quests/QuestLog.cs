@@ -1,3 +1,18 @@
+// =====================================================================
+// SUMMARY — QuestLog.cs
+// Jenis: class + enum (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: buku catatan quest: quest aktif/selesai, progres, hadiah, dan tanda "!"/"?"
+//   di atas kepala warga. Semua aturan ada di sini; Npc hanya bertanya ke QuestLog.
+// Ketergantungan: memakai QuestData (Quests/QuestData.cs), JsonDataFile + GameDataException (Data/),
+//   NpcDatabase, ItemRegistry, Inventory/Wallet/Relationships, Player, IGameServices;
+//   dipakai oleh Core/Game.cs (property Quests), Saving/SaveSystem.cs (Restore), Entities/Npc.cs,
+//   UI/JournalMenu.cs, World/Objects/Interactives.cs.
+// Materi PBO: komposisi (List/HashSet anggota), enkapsulasi (field private + IReadOnly*, invariant
+//   di Validate/Restore/Complete), deserialisasi JSON generic, LINQ, enum, MVC (Model aturan quest).
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation;
+//   7 Abstract Class, Interface, dan Class Library; 11 Model, View, Controller
+// =====================================================================
 namespace FarmGame.Quests;
 
 /// <summary>Tanda di atas kepala warga.</summary>

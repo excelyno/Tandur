@@ -1,33 +1,56 @@
 using System.Drawing.Imaging;
 
+// =====================================================================
+// SUMMARY — SpriteAssets.cs
+// Jenis: class : IAssetProvider (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: implementasi "nyata" IAssetProvider: memuat semua PNG dari folder Assets/ sekali
+//   saat startup, lalu menggambar tile (dengan autotile rumput/air/pagar/jembatan) dan sprite. Kalau file
+//   tidak ada, tugas diteruskan ke PlaceholderAssets supaya game tidak crash. Juga menggambar ulang tile
+//   air/jembatan yang beranimasi di atas cache potongan peta (MVP 6).
+// Ketergantungan: memakai IAssetProvider, PlaceholderAssets, TileMap/TileType, GameConfig, System.Drawing
+//   (Bitmap, ImageAttributes, ColorMatrix); dipakai UI/GameForm.cs (`new SpriteAssets()`), Core/Game.cs
+//   (cast untuk ChunkCache), Rendering/Renderer.cs, dan UI/* lewat interface.
+// Materi PBO: implements interface, polymorphism, komposisi (fallback + dictionary), enkapsulasi,
+//   File I/O & class library (Directory/Path/Bitmap), warna lewat ColorMatrix/ImageAttributes.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library
+// =====================================================================
 namespace FarmGame.Rendering;
+// File-scoped namespace FarmGame.Rendering.
 
 /// <summary>
 /// Penggambar memakai file PNG di folder Assets (hasil Tools/generate_assets.py).
 /// Nama file = sprite key, contoh "player_down_2.png", "crop_parsnip_3.png".
 /// Kalau gambar tidak ada, otomatis pakai PlaceholderAssets (kotak warna) -> game tidak pernah crash karena gambar hilang.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] `class SpriteAssets : IAssetProvider` = implementasi konkret dari kontrak; teori interface ada di IAssetProvider.cs.
 public class SpriteAssets : IAssetProvider
 {
+    // [MATERI 6 — Association, Composition, dan Aggregation] Komposisi: SpriteAssets MEMILIKI kamus Bitmap, kamus jumlah variasi, dan objek fallback.
     private readonly Dictionary<string, Bitmap> _images = new();
     private readonly Dictionary<string, int> _variantCount = new();   // "grass" -> 10 variasi
+    // [MATERI 4 — Polymorphism] Fallback juga bertipe IAssetProvider: delegasi terjadi lewat method yang sama, pemanggil tidak tahu bedanya.
     private readonly PlaceholderAssets _fallback = new();
+    // ImageAttributes = "setelan gambar" GDI+: wrap mode mencegah garis tipis di tepi saat bitmap diperbesar.
     private readonly ImageAttributes _noBleed = new();                // cegah garis tipis di tepi gambar saat diperbesar
     private readonly ImageAttributes _faded = new();                  // MVP 5: sama, tapi tembus pandang
     private float _opacity = 1f;
     private readonly ImageAttributes _recolored = new();
     private ColorMatrix? _recolor;
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Konstruktor memakai BCL System.IO (Directory/Path/AppContext) dan System.Drawing.Bitmap — class library, bukan kode game murni.
     public SpriteAssets()
     {
         _noBleed.SetWrapMode(WrapMode.TileFlipXY);
         _faded.SetWrapMode(WrapMode.TileFlipXY);
         _recolored.SetWrapMode(WrapMode.TileFlipXY);
 
+        // AppContext.BaseDirectory = folder tempat .exe berada; Path.Combine menyusun jalur lintas platform.
         string folder = Path.Combine(AppContext.BaseDirectory, "Assets");
         if (!Directory.Exists(folder))
             return;   // tanpa folder: semua pakai placeholder
 
+        // Directory.GetFiles(..., AllDirectories) mencari PNG di folder Assets dan subfoldernya.
+        // Kunci kamus = nama file tanpa ".png", karena itulah spriteKey yang dipakai seluruh game.
         foreach (string file in Directory.GetFiles(folder, "*.png", SearchOption.AllDirectories))
         {
             // Salin ke format PArgb: format paling cepat untuk digambar GDI+
@@ -46,6 +69,7 @@ public class SpriteAssets : IAssetProvider
     // ------------------------------------------------------------------ sprite
 
     /// <summary>MVP 5: tembus pandang memakai ColorMatrix (kanal alfa dikali opacity).</summary>
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Setter menjaga invariant 0..1 dengan Math.Clamp; field aslinya private.
     public float Opacity
     {
         get => _opacity;
@@ -70,6 +94,7 @@ public class SpriteAssets : IAssetProvider
         }
     }
 
+    // TryDraw mengembalikan bool: "berhasil menggambar PNG?" Kalau tidak, limpahkan ke PlaceholderAssets.
     public void DrawSprite(Graphics g, string spriteKey, RectangleF dest)
     {
         if (!TryDraw(g, spriteKey, dest))
@@ -78,10 +103,13 @@ public class SpriteAssets : IAssetProvider
 
     // ------------------------------------------------------------------ tile
 
+    // Method ini dipanggil TileMap.Draw / ChunkCache (bukan langsung oleh GameObject).
+    // `!` = null-forgiving operator: koordinat dijamin di dalam map oleh pemanggil.
     public void DrawTile(Graphics g, TileMap map, int x, int y, RectangleF dest)
     {
         TileType type = map.GetTile(x, y)!.Type;
 
+        // Satu cabang per TileType; hasil `ok` menentukan perlu fallback atau tidak.
         // 1. Gambar dasar
         bool ok;
         if (type == TileType.Dirt) ok = DrawVariant(g, "dirt", x, y, dest);
@@ -100,6 +128,7 @@ public class SpriteAssets : IAssetProvider
             return;
         }
 
+        // Autotile: gambar dasar tidak cukup, hiasan ditentukan dari tile tetangga.
         // 2. Hiasan sesuai tetangga (autotile sederhana)
         if (type == TileType.Dirt || type == TileType.Path || type == TileType.Cobble)
             DrawGrassEdges(g, map, x, y, dest);
@@ -192,8 +221,10 @@ public class SpriteAssets : IAssetProvider
     // ------------------------------------------------------------------ MVP 6: tile beranimasi di atas cache
 
     // Cache posisi tile air/jembatan per map (tidak berubah saat bermain)
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Kamus privat ini menyimpan hasil sekali cari, tidak dibocorkan ke pemanggil.
     private readonly Dictionary<TileMap, List<(int x, int y, TileType type)>> _animatedTileCache = new();
 
+    // TryGetValue = pola "cari dulu di cache, kalau belum ada baru hitung" (lazy cache).
     private List<(int x, int y, TileType type)> GetAnimatedTiles(TileMap map)
     {
         if (_animatedTileCache.TryGetValue(map, out var cached))
@@ -223,6 +254,7 @@ public class SpriteAssets : IAssetProvider
         int x1 = Math.Min(map.Width - 1, TileMap.WorldToTile(view.Right));
         int y1 = Math.Min(map.Height - 1, TileMap.WorldToTile(view.Bottom));
 
+        // Culling: hanya tile air/jembatan di dalam area kamera yang digambar ulang setiap frame.
         foreach (var (x, y, type) in GetAnimatedTiles(map))
         {
             if (x < x0 || x > x1 || y < y0 || y > y1)
@@ -241,6 +273,7 @@ public class SpriteAssets : IAssetProvider
     }
 
     /// <summary>Pilih variasi tile dari posisi (selalu sama untuk tile yang sama, tapi beda antar tile).</summary>
+    // Hash XOR sederhana dari (x,y): deterministik (tile yang sama selalu dapat variasi yang sama) tanpa Random.
     private bool DrawVariant(Graphics g, string name, int x, int y, RectangleF dest)    {
         int count = _variantCount.GetValueOrDefault(name);
         if (count == 0)
@@ -252,6 +285,7 @@ public class SpriteAssets : IAssetProvider
     }
 
     /// <summary>Frame air berganti tiap 0,4 detik.</summary>
+    // Environment.TickCount64 = jam sistem sejak boot; dibagi 400 ms dan modulo jumlah variasi air.
     private int WaterFrame()
     {
         int count = Math.Max(1, _variantCount.GetValueOrDefault("water"));
@@ -272,6 +306,7 @@ public class SpriteAssets : IAssetProvider
     }
 
     /// <summary>Gambar PNG kalau ada. Posisi dibulatkan ke piksel supaya pixel art tidak "goyang".</summary>
+    // TryGetValue mengembalikan false kalau kunci tidak ada -> pemanggil tahu harus pakai fallback.
     private bool TryDraw(Graphics g, string key, RectangleF dest)
     {
         if (!_images.TryGetValue(key, out Bitmap? image))
@@ -279,6 +314,7 @@ public class SpriteAssets : IAssetProvider
 
         var rect = new Rectangle((int)MathF.Round(dest.X), (int)MathF.Round(dest.Y),
                                  (int)MathF.Round(dest.Width), (int)MathF.Round(dest.Height));
+        // Tiga ImageAttributes dipilih bertingkat: recolor (ganti warna) > faded (tembus pandang) > noBleed (tanpa efek).
         g.DrawImage(image, rect, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel,
                     _recolor != null ? _recolored : _opacity < 0.999f ? _faded : _noBleed);
         return true;

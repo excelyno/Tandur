@@ -1,5 +1,18 @@
 using System.Drawing.Imaging;
 
+// =====================================================================
+// SUMMARY — PickWidget.cs
+// Jenis: class turunan LessonWidget (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: Minigame "petik yang benar, biarkan yang salah": terong ungu, cabai merah,
+//   kale daun tua, atau daun berbintik jamur. Klik target salah = satu kesalahan; target benar
+//   terbang ke keranjang. Posisi buah diacak supaya tiap panen berbeda.
+// Ketergantungan: mewarisi LessonWidget.cs; memakai CropLesson, LessonCanvas, Tints, ColorMatrix,
+//   HazardKind; dibuat oleh LessonWidget.Create ("Pick"); dipakai CropLessonState/CropLessonView
+//   melalui tipe induk LessonWidget.
+// Materi PBO: inheritance + override (3, 4), polymorphism (4), komposisi List<Target> + nested
+//   class (6), pewarnaan matriks & gambar GDI+ (10), input klik (9).
+// Materi kuliah (referensi): 3 Inheritance dan Class Diagram; 4 Polymorphism; 6 Association, Composition, dan Aggregation; 9 Winform GUI, OOP, dan Event; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Farming;
 
 /// <summary>
@@ -9,8 +22,11 @@ namespace FarmGame.Farming;
 ///   kale    = petik daun tua di luar, biarkan daun muda di tengah
 ///   jamur   = potong daun berbintik putih, biarkan daun sehat (pakai tanaman pemain apa adanya)
 /// </summary>
+// [MATERI 3 — Inheritance dan Class Diagram] `PickWidget : LessonWidget` — turunan konkret; induk mengurus Update/Draw/efek.
+// [MATERI 4 — Polymorphism] Widget disimpan sebagai LessonWidget di CropLessonState; Create() memilih PickWidget dari lessons.json.
 public class PickWidget : LessonWidget
 {
+    // [MATERI 6 — Association, Composition, dan Aggregation] KOMPOSISI: PickWidget memiliki List<Target>; nested class Target (bawah) = data satu buah/daun.
     private readonly List<Target> _targets = new();
     private readonly string _backdrop;
     private readonly string _wrongShout;
@@ -95,6 +111,7 @@ public class PickWidget : LessonWidget
                 .OrderBy(t => Vector2.Distance(t.Position, pointer))
                 .FirstOrDefault();
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] Play() mengisi slot abstrak induk: klik (input.Pressed) dicek terhadap TargetAt(); benar → FlyToBasket+AddSuccess, salah → AddMistake.
     protected override void Play(float deltaSeconds, LessonInput input)
     {
         foreach (Target t in _targets)
@@ -119,6 +136,7 @@ public class PickWidget : LessonWidget
             Finish();
     }
 
+    // [MATERI 10 — Windform Pt 2.] DrawScene memakai GDI+ (DrawEllipse/DrawLine/SolidBrush/Pen) lewat LessonCanvas; hover diberi cincin putus-putus.
     protected override void DrawScene(LessonCanvas canvas)
     {
         if (IsMold)

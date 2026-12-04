@@ -1,12 +1,27 @@
+// =====================================================================
+// SUMMARY — PlaceholderAssets.cs
+// Jenis: class : IAssetProvider (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: implementasi "darurat" IAssetProvider yang menggambar semua tile dan sprite
+//   dengan kotak warna, huruf, dan pena — tanpa file gambar. Dipakai SpriteAssets sebagai fallback
+//   ketika PNG hilang, dan sebagai jalur gambar saat folder Assets tidak ada.
+// Ketergantungan: implements IAssetProvider; memakai TileMap/TileType, GameConfig, Crop, GDI+
+//   (SolidBrush, Pen, Font, StringFormat); dipegang SpriteAssets sebagai _fallback dan bisa disuntikkan
+//   ke Game/Renderer/UI karena bertipe interface.
+// Materi PBO: implements interface, polymorphism, komposisi, enkapsulasi helper private, parsing kategori.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library
+// =====================================================================
 namespace FarmGame.Rendering;
+// File-scoped namespace FarmGame.Rendering.
 
 /// <summary>
 /// Grafis sementara: semua digambar kotak warna, tanpa file gambar.
 /// Format nama sprite: "kategori_nama[_detail]", contoh "player_down", "crop_parsnip_2", "tool_hoe".
 /// Nama yang tidak dikenal digambar magenta supaya gampang ketahuan.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] Implementasi kedua dari IAssetProvider: bisa menggantikan SpriteAssets tanpa mengubah pemanggil.
 public class PlaceholderAssets : IAssetProvider
 {
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Kamus warna privat: pemanggil tidak bisa mengubah palet tile secara bebas.
     private readonly Dictionary<TileType, Color> _tileColors = new()
     {
         { TileType.Void,     Color.Black },
@@ -23,24 +38,30 @@ public class PlaceholderAssets : IAssetProvider
     };
 
     /// <summary>Kotak warna tidak mendukung tembus pandang; nilainya hanya disimpan.</summary>
+    // Auto-property: compiler membuat field privat + getter/setter; initializer 1f = nilai awal.
     public float Opacity { get; set; } = 1f;
 
     private readonly Font _letterFont = new("Segoe UI", 7f, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly StringFormat _center = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
+    // [MATERI 10 — Windform Pt 2.] GDI+ primitif: FillRectangle + DrawRectangle memakai SolidBrush dan Pen (bukan sprite).
     public void DrawTile(Graphics g, TileMap map, int x, int y, RectangleF dest)
     {
         TileType type = map.GetTile(x, y)!.Type;
+        // Tipe yang tidak ada di palet sengaja magenta supaya bug terlihat jelas.
         Color color = _tileColors.ContainsKey(type) ? _tileColors[type] : Color.Magenta;
 
+        // `using` = Dispose otomatis: kuas/pena GDI+ memakai resource native yang harus dilepas.
         using SolidBrush brush = new(color);
         using Pen outline = new(Color.FromArgb(40, 0, 0, 0), 1f / GameConfig.Scale);
         g.FillRectangle(brush, dest);
         g.DrawRectangle(outline, dest.X, dest.Y, dest.Width, dest.Height);
     }
 
+    // [MATERI 4 — Polymorphism] Method dengan tanda tangan sama seperti SpriteAssets.DrawSprite, tetapi isinya kotak warna.
     public void DrawSprite(Graphics g, string spriteKey, RectangleF dest)
     {
+        // spriteKey "kategori_nama_detail" dipecah jadi bagian-bagian; bagian pertama menentukan bentuk.
         string[] parts = spriteKey.Split('_');
         string category = parts[0];
 
@@ -147,6 +168,7 @@ public class PlaceholderAssets : IAssetProvider
     }
 
     /// <summary>Tanaman: kotak hijau makin besar tiap tahap. Tahap siap panen diberi "buah" bulat.</summary>
+    // Helper private = enkapsulasi: detail tahap tanaman tidak mengotori cabang DrawSprite utama.
     private void DrawCrop(Graphics g, string[] parts, RectangleF r)
     {
         if (parts[1] == "dead")
@@ -181,6 +203,7 @@ public class PlaceholderAssets : IAssetProvider
     }
 
     /// <summary>Warna tetap dari nama, supaya tiap tanaman punya warna sendiri tanpa ditulis manual.</summary>
+    // [MATERI 2 — Class, Object, Atribute, Method, Namespace] Method static murni: hasil hanya bergantung argumen, bisa dipanggil tanpa objek.
     private static Color ColorFromName(string name)
     {
         int h = 17;

@@ -1,3 +1,22 @@
+// =====================================================================
+// SUMMARY — LessonWidgetTests.cs
+// Jenis: class berisi 12 test method xUnit (C# .NET 10, proyek xUnit terpisah:
+//   Tests/FarmGame.Tests.csproj, net10.0-windows, WinForms-enabled)
+// Peran dalam proyek: menguji LOGIKA minigame bercocok tanam tanpa gambar: gerakan yang benar
+//   (goyang lalu tarik, usap pita batang, putuputih pelan, pilih target baik, gosok halus,
+//   klik burung, seret bekicot) menyelesaikan lesson; gerakan kasar dicatat sebagai Mistakes.
+//   Plus satu test kelengkapan data lessons.json untuk semua crop/hazard. Bukan kode game,
+//   hanya verifikasi otomatis (dijalankan `dotnet test`).
+// Ketergantungan: memakai xUnit ([Fact], Assert) + FarmGame.Farming (LessonWidget beserta tujuh
+//   turunan konkret PullWidget/CutWidget/TwistWidget/PickWidget/ScrubWidget/ShooWidget/SnailWidget,
+//   CropLesson, LessonCanvas, LessonDatabase) + FarmGame.Data (CropDatabase, CropData, HazardKind)
+//   + System.Numerics (Vector2 untuk posisi pointer); dipakai oleh test runner xUnit saja.
+// Materi PBO: pola Arrange-Act-Assert, attribute [Fact], method Assert.*, helper privat, pengujian
+//   black-box lewat property publik, pewarisan LessonWidget → widget konkret, class library
+//   (xUnit + BCL System.Numerics/File I/O).
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace;
+//   5 Enkapsulasi (Encapsulation); 7 Abstract Class, Interface, dan Class Library
+// =====================================================================
 using System.Numerics;
 using FarmGame.Data;
 using FarmGame.Farming;
@@ -5,29 +24,39 @@ using FarmGame.Farming;
 namespace FarmGame.Tests;
 
 /// <summary>Tes logika minigame bercocok tanam: gerakan yang benar selesai, gerakan kasar = salah.</summary>
+// [MATERI 2 — Class, Object, Atribute, Method, Namespace] Class test: field const Frame + method helper privat; namespace FarmGame.Tests memisahkan kode tes dari kode game (root namespace FarmGame).
 public class LessonWidgetTests
 {
+    // Delta time palsu: satu Step = 1/60 detik, supaya Update widget bisa diputar tanpa Form/Timer game asli.
     private const float Frame = 1f / 60f;
 
+    // Helper Arrange: membuat CropLesson (Model data lesson, lihat Farming/CropLesson.cs); parameter default = variasi cukup satu baris.
     private static CropLesson Lesson(string widget, string cropId = "", string pest = "", int count = 1, bool pullDown = false) =>
         new() { Id = "test", Widget = widget, CropId = cropId, Pest = pest, Count = count, PullDown = pullDown, WrongAllowed = 2 };
 
     private static void Step(LessonWidget widget, Vector2 pointer, bool held, bool pressed = false) =>
         widget.Update(Frame, new LessonInput(pointer, held, pressed));
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] [Fact] = attribute dari class library xUnit (PackageReference di Tests/FarmGame.Tests.csproj) yang menandai method tanpa parameter sebagai satu test.
+    // Konvensi nama test: Method_Kondisi_Hasil — laporan runner langsung terbaca.
     [Fact]
     public void Pull_YankingHardSoil_TearsLeaves()
     {
+        // Pola Arrange-Act-Assert: (1) Arrange susun objek, (2) Act jalankan aksi (Step/Update), (3) Assert cek hasil.
+        // [MATERI 7 — Abstract Class, Interface, dan Class Library] PullWidget : LessonWidget (abstract, lihat Farming/LessonWidget.cs) — hanya turunan konkret yang bisa di-new.
         var widget = new PullWidget(Lesson("Pull", "parsnip"));
         Vector2 grab = widget.GrabPoint;
         Step(widget, grab, held: true, pressed: true);
         for (int i = 1; i <= 20; i++)
             Step(widget, grab - new Vector2(0, 0.02f * i), held: true);
 
+        // [MATERI 5 — Enkapsulasi (Encapsulation)] Tes hanya membaca property publik (Mistakes, IsFinished) dan tidak bisa menyentuh state internal widget — justru itu bukti enkapsulasi berjalan (black-box).
+        // Assert.Equal = lulus bila nilai sama; Assert.False = lulus bila ekspresi bernilai false.
         Assert.Equal(1, widget.Mistakes);
         Assert.False(widget.IsFinished);
     }
 
+    // Cara mencabut yang benar: goyang kiri-kanan sampai Looseness penuh (1f), baru tarik ke bawah → selesai dengan 3 bintang.
     [Fact]
     public void Pull_WiggleThenPull_Uproots()
     {
@@ -50,6 +79,7 @@ public class LessonWidgetTests
         Assert.Equal(3, widget.Stars);
     }
 
+    // Memotong: usap horizontal wajib melewati pita batang (BandTop..BandBottom, lihat Farming/CutWidget.cs) → selesai.
     [Fact]
     public void Cut_SwipeThroughStemBand_Finishes()
     {
@@ -60,6 +90,7 @@ public class LessonWidgetTests
         Assert.True(widget.IsFinished);
     }
 
+    // Usap di atas kepala sawi (dekat LessonCanvas.GroundY) = gerakan kasar → Mistakes naik, belum selesai.
     [Fact]
     public void Cut_SwipeThroughHead_IsMistake()
     {
@@ -70,6 +101,7 @@ public class LessonWidgetTests
         Assert.False(widget.IsFinished);
     }
 
+    // Putuputih: MathF.Tau = 2π; lingkaran pelan (130 langkah) memetik buah, lingkaran cepat (20 langkah) meledakkannya.
     [Fact]
     public void Twist_SlowCircle_PicksFruit_FastCircle_Bursts()
     {
@@ -95,6 +127,7 @@ public class LessonWidgetTests
         Assert.False(fast.Fruits[0].Gone);
     }
 
+    // Memetik: klik target yang bukan buah = Mistakes; klik semua target Good = selesai (Stars 2). Filter First/Where = LINQ dari BCL.
     [Fact]
     public void Pick_WrongTargetIsMistake_AllGoodFinishes()
     {
@@ -112,6 +145,7 @@ public class LessonWidgetTests
         Assert.Equal(2, widget.Stars);
     }
 
+    // Menggosok: gerak halus menghapus Dirt sampai 0; gerak liar cepat = Mistakes.
     [Fact]
     public void Scrub_GentleRubClears_FranticRubIsMistake()
     {
@@ -128,6 +162,7 @@ public class LessonWidgetTests
         Assert.True(rough.Mistakes >= 1);
     }
 
+    // Burung: membiarkan crow sampai ke tanaman = Mistakes; klik crow saat muncul = terbang pergi (Done naik).
     [Fact]
     public void Shoo_CrowReachingPlantIsMistake_ClickScaresIt()
     {
@@ -143,6 +178,7 @@ public class LessonWidgetTests
         Assert.Equal(1, guarded.Done);
     }
 
+    // Bekicot: tahan di rumputnya, seret pelan ke keranjang (Vector2.Lerp interpolasi posisi), lepas = terkumpul.
     [Fact]
     public void Snail_DraggedIntoBucket_IsCollected()
     {
@@ -159,6 +195,8 @@ public class LessonWidgetTests
         Assert.Equal(1, widget.Done);
     }
 
+    // [MATERI 7 — Abstract Class, Interface, dan Class Library] BCL: Path/File (File I/O) + data JSON via CropDatabase/LessonDatabase (lihat Data/JsonDataFile.cs) — memakai class library, bukan menulis sendiri.
+    // Test kelengkapan data: lessons.json wajib punya lesson untuk tiap crop (dan hazard-nya), dan LessonWidget.Create (static factory) harus bisa membuatkannya semua.
     [Fact]
     public void LessonsJson_CoversEveryCropAndPest()
     {
@@ -175,6 +213,7 @@ public class LessonWidgetTests
         Assert.All(lessons.All, lesson => LessonWidget.Create(lesson));
     }
 
+    // Naik dari folder output bin/ ke direktori induk sampai menemukan Content/Data, supaya tes jalan dari direktori kerja mana pun.
     private static string FindDataFolder()
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

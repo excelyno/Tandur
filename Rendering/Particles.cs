@@ -1,6 +1,21 @@
+// =====================================================================
+// SUMMARY — Particles.cs
+// Jenis: enum EffectKind + class ParticleSystem : ILightSource (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: sistem partikel: serpihan cangkul/siram/panen, asap, riak, kilau, dan kunang-kunang
+//   yang juga memancarkan cahaya. Alur: Emit -> Update -> Draw; Draw dipanggil Renderer di dalam transform
+//   dunia, sedangkan GetLights dikumpulkan Core/Game.cs untuk Lighting.
+// Ketergantungan: memakai ILightSource/Light, Vector2, Color, GDI+ (SolidBrush/Pen); EffectKind dipakai
+//   Items/Tool.cs, Items/Seed.cs, Core/States/FishingState.cs, World/Objects/*.cs lewat Game.SpawnEffect;
+//   dipanggil Rendering/Renderer.cs (Draw) dan Core/Game.cs (Update/GetLights).
+// Materi PBO: enum, komposisi List<Particle>, kelas nested privat, polymorphism lewat interface,
+//   static cache Dictionary untuk brush/pen, iterator yield return, enkapsulasi state.
+// Materi kuliah (referensi): 2 Class, Object, Atribute, Method, Namespace; 4 Polymorphism; 5 Enkapsulasi (Encapsulation); 6 Association, Composition, dan Aggregation; 7 Abstract Class, Interface, dan Class Library; 10 Windform Pt 2.
+// =====================================================================
 namespace FarmGame.Rendering;
+// File-scoped namespace FarmGame.Rendering.
 
 /// <summary>Jenis efek partikel. Alat memilih efeknya sendiri (lihat Tool.GetUseEffect).</summary>
+// [MATERI 2 — Class, Object, Atribute, Method, Namespace] `enum` = tipe nilai dengan daftar nama tetap; pemanggil menyebut EffectKind.Dirt, bukan angka 1.
 public enum EffectKind
 {
     None,
@@ -20,10 +35,12 @@ public enum EffectKind
 /// plus kunang-kunang di malam hari yang ikut memancarkan cahaya.
 /// Semua posisi dalam piksel logis dunia.
 /// </summary>
+// [MATERI 7 — Abstract Class, Interface, dan Class Library] `: ILightSource` = kontrak GetLights(); Core/Game.cs bisa meminta cahaya tanpa tahu ini sistem partikel.
 public class ParticleSystem : ILightSource
 {
     private const int MaxFireflies = 14;
 
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Particle adalah kelas nested private: data satu butir tidak bocor keluar sistem.
     private class Particle
     {
         public Vector2 Position;
@@ -39,12 +56,14 @@ public class ParticleSystem : ILightSource
         public bool IsRipple;    // MVP 5: digambar sebagai lingkaran
     }
 
+    // [MATERI 6 — Association, Composition, dan Aggregation] Komposisi: ParticleSystem MEMILIKI List<Particle>; partikel dibuat/dibuang oleh sistem ini.
     private readonly List<Particle> _particles = new();
     private readonly Random _rng = new();
 
     /// <summary>Hapus semua (dipanggil saat pindah lokasi).</summary>
     public void Clear() => _particles.Clear();
 
+    // Satu titik masuk untuk semua efek: enum menentukan resep (jumlah, warna, kecepatan, gravitasi).
     public void Emit(EffectKind kind, Vector2 at)
     {
         switch (kind)
@@ -78,6 +97,7 @@ public class ParticleSystem : ILightSource
     }
 
     /// <summary>Semburan: partikel terlempar ke atas ke segala arah lalu jatuh.</summary>
+    // Setiap partikel menerima salinan data sendiri; perubahannya tidak saling mengganggu (value type Vector2/Color).
     private void Burst(Vector2 at, int count, Color color, float speed, float gravity, float size)
     {
         for (int i = 0; i < count; i++)
@@ -99,6 +119,8 @@ public class ParticleSystem : ILightSource
     }
 
     /// <param name="fireflyArea">area kamera; null = jangan munculkan kunang-kunang (siang / dalam rumah)</param>
+    // Update memakai deltaSeconds (detik sejak frame lalu), bukan jumlah frame, supaya kecepatan sama di FPS berapa pun.
+    // `RectangleF?` = nullable: null berarti "jangan munculkan kunang-kunang" (siang/dalam rumah).
     public void Update(float deltaSeconds, RectangleF? fireflyArea)
     {
         foreach (Particle p in _particles)
@@ -124,12 +146,14 @@ public class ParticleSystem : ILightSource
             }
             p.Position += p.Velocity * deltaSeconds;
         }
+        // RemoveAll = satu pass hapus semua partikel mati; predicate lambda dibaca "yang Life <= 0".
         _particles.RemoveAll(p => p.Life <= 0);
 
         if (fireflyArea != null)
             SpawnFireflies(fireflyArea.Value);
     }
 
+    // Batas MaxFireflies + peluang 0.05 mencegah kunang-kunang membludak dan membebani CPU.
     private void SpawnFireflies(RectangleF area)
     {
         int fireflies = _particles.Count(p => p.IsFirefly);
@@ -150,6 +174,7 @@ public class ParticleSystem : ILightSource
     }
 
     /// <summary>Digambar di dalam transform dunia (sesudah objek).</summary>
+    // [MATERI 10 — Windform Pt 2.] GDI+: FillRectangle/FillEllipse/DrawEllipse dengan warna alpha yang memudar mengikuti sisa Life.
     public void Draw(Graphics g)
     {
         foreach (Particle p in _particles)
@@ -180,8 +205,10 @@ public class ParticleSystem : ILightSource
         }
     }
 
+    // [MATERI 5 — Enkapsulasi (Encapsulation)] Cache brush/pen statis disimpan private, kunci = argb warna.
     private static readonly Dictionary<int, SolidBrush> ParticleBrushes = new();
 
+    // Pola TryGetValue: kalau warna belum ada, baru buat kuas. Alpha dibulatkan 16 tingkat di Draw supaya jumlah kuas tetap kecil.
     private static SolidBrush ParticleBrush(Color color)
     {
         int argb = color.ToArgb();
@@ -207,6 +234,7 @@ public class ParticleSystem : ILightSource
     }
 
     /// <summary>Kunang-kunang memancarkan cahaya kecil.</summary>
+    // `yield return` = iterator: Light dibuat satu per satu saat dibaca (tidak perlu daftar sementara).
     public IEnumerable<Light> GetLights()
     {
         foreach (Particle p in _particles)
@@ -217,6 +245,7 @@ public class ParticleSystem : ILightSource
     }
 
     /// <summary>Sedikit variasi warna supaya semburan tidak terlihat seragam.</summary>
+    // Math.Min(255, ...) menjaga kanal warna tidak melampaui batas saat dikalikan faktor > 1.
     private Color Shade(Color c)
     {
         float k = 0.8f + (float)_rng.NextDouble() * 0.35f;

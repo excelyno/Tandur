@@ -1,3 +1,14 @@
+// =====================================================================
+// SUMMARY — BackpackUpgrade.cs
+// Jenis: class, turunan langsung Item (C# .NET 10, WinForms, GDI+)
+// Peran dalam proyek: jasa upgrade tas Bu Sari (MVP 9) yang "menyamar" sebagai barang supaya
+//   bisa tampil di etalase toko. Saat dibeli, Shop memanggil Inventory.Expand() — objek ini
+//   TIDAK pernah benar-benar masuk tas. Konsep interface (IUsable/IEdible) tidak dipakai di sini.
+// Ketergantungan: mewarisi Item (Items/Item.cs); dipakai Data/ItemRegistry.cs dan Shops/Shop.cs
+//   (BuyBackpack memanggil Inventory.Expand, lihat Items/Inventory.cs).
+// Materi PBO: inheritance + override property, "pseudo-item" (objek non-barang diperlakukan
+//   sebagai barang lewat polymorphism).
+// =====================================================================
 namespace FarmGame.Items;
 
 /// <summary>
@@ -19,6 +30,8 @@ public class BackpackUpgrade : Item
 
     public override ItemCategory Category => ItemCategory.Tool;   // kelompok "perlengkapan"
     public override int MaxStack => 1;
+    // IsSellable false = tidak bisa DIJUAL kembali; BasePrice-nya dipakai sebagai harga BELI di toko.
+    // SpriteKey menimpa rumus default Item: ikon tas khusus, bukan ikon kategori.
     public override bool IsSellable => false;
     public override string SpriteKey => Sprite;
 }
